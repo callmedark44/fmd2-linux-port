@@ -1,0 +1,22 @@
+# Tooling / local environment
+.opencode/
+
+# Lazarus / Free Pascal build outputs
+lib/
+bin/
+*.o
+*.ppu
+*.or
+*.compiled
+*.res
+*.dbg
+*.lrt
+*.app
+backup/
+*.bak
+
+# OS noise
+.DS_Store
+Thumbs.db
+*.swp
+*.tmp
