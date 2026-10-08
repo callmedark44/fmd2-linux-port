@@ -18,7 +18,7 @@ jobs:
             base-devel git curl python3 fakeroot \
             fpc lazarus qt6pas \
             sqlite openssl pcre2 libwebp brotli zstd \
-            lua54 duktape 7zip
+            lua54 duktape 7zip hicolor-icon-theme
 
       - uses: actions/checkout@v4
 
