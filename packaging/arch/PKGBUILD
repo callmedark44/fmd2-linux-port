@@ -4,7 +4,7 @@
 # scripts/build-deps.sh — commit-sha pinned, see tasks T006/T016, research R5).
 pkgname=fmd2
 pkgver=2.0.34.5
-pkgrel=1
+pkgrel=2
 pkgdesc="Free Manga Downloader 2 - manage and download manga from various websites"
 arch=('x86_64')
 url="https://github.com/dazedcat19/FMD2"

@@ -144,9 +144,29 @@ begin
     api_url := 'https://api.github.com/';
   end;
 
+  if download_url = '' then
+  begin
+    download_url := 'https://raw.githubusercontent.com/';
+  end;
+
+  if owner = '' then
+  begin
+    owner := 'dazedcat19';
+  end;
+
+  if name = '' then
+  begin
+    name := 'FMD2';
+  end;
+
   if ref = '' then
   begin
     ref := 'master';
+  end;
+
+  if path = '' then
+  begin
+    path := 'lua';
   end;
 
   ReadWorkFile;
