@@ -1,6 +1,6 @@
 # FMD2 Linux Port — Build, Install, Troubleshooting & Limitations
 
-**Status**: in progress — T005, T023, T026 done; T043/T047/T053/T055 sections filled 2026-10-08 (fixture/headless validation + ready-to-run checklists; interactive desktop rows marked ⬜); T027 (Plasma Wayland manual install/launch/uninstall) still open
+**Status**: Linux port builds and packages on Arch (Qt6); headless validation done 2026-10-08, interactive desktop rows still marked ⬜ where not run. Not actively maintained — see README.
 
 ## Requirements
 
@@ -20,7 +20,7 @@ Notes:
 - Third-party packages (InternetTools, DCPCrypt, RichMemo, MultiLog, VirtualTreeView, MetaDarkStyle, Lazarus_CustomControls, Synapse) are fetched pinned by `scripts/build-deps.sh` into `3rd/` (T006).
 - `sudo` requires a password in this environment: install the two optional packages manually with `sudo pacman -S --needed xdotool lazarus-qt6` when needed.
 - Re-run 2026-10-08 (T055): `check-deps.sh` → **23 ok, 0 missing, exit 0** (`xdotool`/`lazarus-qt6` still absent as optional).
-- **Dependency gap found (T055)**: the binary links `liblua5.4.so.5.4` (Arch package `lua54`), not the `lua` (5.5) package listed in the table/PKGBUILD — a system with only `lua` installed would fail to start. Install `lua54`; PKGBUILD `depends` fix pending (see Troubleshooting).
+- **Dependency gap found (T055)**: the binary links `liblua5.4.so.5.4` (Arch package `lua54`), not the `lua` (5.5) package listed in the table/PKGBUILD — a system with only `lua` installed would fail to start. Install `lua54` (PKGBUILD `depends` and `scripts/check-deps.sh` now list `lua54`).
 
 ## Upstream dependency issues (Linux build) — task T016
 
@@ -215,7 +215,7 @@ Notes:
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `error while loading shared libraries: liblua5.4.so.5.4` | **known packaging gap**: the binary links `liblua5.4` (`lua54` package) while PKGBUILD/`check-deps.sh` currently list `lua` (5.5) | `sudo pacman -S lua54` (PKGBUILD `depends` fix pending — tracked here, not silently ignored) |
+| `error while loading shared libraries: liblua5.4.so.5.4` | the binary links `liblua5.4` (Arch package `lua54`), not `lua` (5.5) | `sudo pacman -S lua54` |
 | Exits immediately: "screen too small / no display" guard, or Qt abort | session has no connected outputs (`Screen.Width=0`), or no reachable display server | run inside a real session; headless runs must set `QT_QPA_PLATFORM=offscreen` (required by every test script here) |
 | Core dump when launching with `env -i …` exactly as quickstart §2 | stripped environment has no `XDG_RUNTIME_DIR`/display; Qt cannot connect to Wayland/X11 | add `QT_QPA_PLATFORM=offscreen` (verified: same command then starts and creates the XDG dirs), or keep `XDG_RUNTIME_DIR` + a real session |
 | `EProcess: Could not detect X-Terminal program` at startup | old build ran the settings backup with `poNewConsole` (Windows-only; Unix means "new xterm") | fixed in `uBackupSettings.pas` (T023-era); rebuild if present |
@@ -254,6 +254,12 @@ Legend as in quickstart: ✅ executed & passed · ❌ executed & failed · ⬜ n
 substitution — the intent (clean-system first launch, XDG creation, no stray
 writes) is ✅ via `tests/e2e/first_launch`; the literal headless failure is a
 test-harness/environment issue, not an app defect on a real desktop.
+
+> **Note:** the `tests/e2e/*` harness referenced below was run locally and is
+> not yet committed to this repository (`tests/` is no longer gitignored, so
+> it can be). Until it lands, CI only builds/packages and runs
+> `scripts/check-deps.sh`; treat the e2e results below as a dated local run,
+> not as CI-enforced coverage.
 
 Scriptable evidence actually executed on 2026-10-08 (all with sandboxed
 HOME/XDG, `QT_QPA_PLATFORM=offscreen`, short timeouts, no sudo, no live-site

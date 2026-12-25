@@ -49,8 +49,8 @@ Thumbs.db
 # External build dependencies (fetched by scripts/build-deps.sh)
 3rd/
 
-# Not published (local test harness, speckit specs, stray artifacts)
-/tests/
+# Not published (speckit specs, stray artifacts). tests/ IS committable:
+# the e2e harness referenced by docs/LINUX_PORT.md belongs in the repo.
 /specs/
 /lib/
 /PKGBUILD

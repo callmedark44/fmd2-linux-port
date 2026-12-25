@@ -33,7 +33,7 @@ check cmd lazbuild
 check cmd 7z
 
 echo "== Arch packages =="
-for p in fpc lazarus qt6pas openssl sqlite pcre2 libwebp brotli zstd lua 7zip duktape; do
+for p in fpc lazarus qt6pas openssl sqlite pcre2 libwebp brotli zstd lua54 7zip duktape; do
   check pkg "$p"
 done
 
