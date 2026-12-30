@@ -92,7 +92,7 @@ mkdir -p "$GEN"
   n=0; items=""
   # Windows-only synapse units: not referenced outside synapse (audit §6.3),
   # cannot compile on Linux (Crypt32/Windows/SBB APIs) — excluded from package.
-  EXCLUDE="Crypt32 ssl_openssl_capi ssl_sbb ssl_sbb16 ssl_cryptlib ssl_libssh2 ssl_streamsec ssl_schannel ssl_schannel_lib"
+  EXCLUDE="Crypt32 ssl_openssl_capi ssl_sbb ssl_sbb16 ssl_cryptlib ssl_libssh2 ssl_streamsec ssl_schannel ssl_schannel_lib ssl_yuopenssl11 ssl_yuopenssl3"
   for f in "$ROOT"/baseunits/synapse/*.pas; do
     base="$(basename "$f" .pas)"
     skip=0
