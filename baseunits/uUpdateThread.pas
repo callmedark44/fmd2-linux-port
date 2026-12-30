@@ -336,17 +336,18 @@ begin
      filepath += '.7z'
   else
   if FileExists(filepath + '.zip') then
-    filepath += '.zip';
+    filepath += '.zip'
+  else
+    Exit; // no archive: never feed a same-named file to 7z / delete the DB
 
-  if FileExists(filepath) then
-  begin
-    if FileExists(datapath + website + DBDATA_EXT) then
-      DeleteFile(datapath + website + DBDATA_EXT);
-    if FileExists(datapath + website + DATA_EXT) then
-      DeleteFile(datapath + website + DATA_EXT);
-    RunExternalProcess(Sza, ['x', filepath, '-o' + datapath, '-aoa'], False, True);
-    DeleteFile(filepath);
-  end
+  // extract in place (-aoa overwrites, like DBUpdater); only a successful
+  // extraction may delete the archive. The old DB is NOT deleted up front,
+  // so a corrupt archive or broken 7z cannot destroy it.
+  if RunExternalProcess(Sza, ['x', filepath, '-o' + datapath, '-aoa'], False, True) then
+    DeleteFile(filepath)
+  else
+    Logger.SendError(Self.ClassName + ': failed to extract ' + filepath +
+      ' (archive and existing database kept)');
 end;
 
 constructor TUpdateListManagerThread.Create;

@@ -471,7 +471,7 @@ begin
   FIsForDelete := False;
   FCurrentWorkingDir := '';
   FCurrentCustomFileName := '';
-  FCurrentMaxFileNameLength := 0;
+  FCurrentMaxFileNameLength := FMDMaxImageFilePath; // sane default until SetCurrentWorkingDir
   OnCustomTerminate := @TerminateCurrent;
 
   HTTP:=TModuleContainer(Container.DownloadInfo.Module).CreateHTTP(Self);
@@ -525,7 +525,13 @@ end;
 
 function TTaskThread.GetFileName(const AWorkId: Integer): String;
 var
+{$IFNDEF UNIX}
   s: UnicodeString;
+{$ENDIF}
+{$IFDEF UNIX}
+  ext: String;
+  i, need: Integer;
+{$ENDIF}
 begin
   Result := '';
   if (Container.FileNames.Count = Container.PageLinks.Count) and
@@ -534,12 +540,49 @@ begin
   if Result = '' then
     Result := Format('%.3d', [AWorkId + 1]);
   Result := StringReplace(CurrentCustomFileName, CR_FILENAME, Result, [rfReplaceAll]);
-  s := UTF8Decode(Result);
-  if Length(s) > FCurrentMaxFileNameLength then
+{$IFDEF UNIX}
+  // Linux filesystems cap a single path component at 255 BYTES (ext4 & co);
+  // the directory length is irrelevant. Truncate the name (not the tail,
+  // so the page-number prefix survives), preserving the extension and
+  // never splitting a UTF-8 sequence.
+  if Length(Result) > 255 then
   begin
-    Delete(s, 1, Length(s) - FCurrentMaxFileNameLength);
-    Result := UTF8Encode(s);
+    ext := ExtractFileExt(Result);
+    if Length(ext) >= 255 then
+      ext := '';
+    Result := Copy(Result, 1, 255 - Length(ext));
+    // back off an incomplete UTF-8 sequence at the cut point
+    i := Length(Result);
+    while (i > 0) and ((Ord(Result[i]) and $C0) = $80) do
+      Dec(i);
+    if i > 0 then
+    begin
+      if Ord(Result[i]) >= $F0 then
+        need := 4
+      else if Ord(Result[i]) >= $E0 then
+        need := 3
+      else if Ord(Result[i]) >= $C0 then
+        need := 2
+      else
+        need := 1;
+      if Length(Result) - i + 1 < need then
+        Delete(Result, i, MaxInt);
+    end;
+    Result := Result + ext;
   end;
+{$ELSE}
+  // byte length >= char length, so a fitting byte length needs no decode
+  if (FCurrentMaxFileNameLength > 0) and
+     (Length(Result) > FCurrentMaxFileNameLength) then
+  begin
+    s := UTF8Decode(Result);
+    if Length(s) > FCurrentMaxFileNameLength then
+    begin
+      Delete(s, 1, Length(s) - FCurrentMaxFileNameLength);
+      Result := UTF8Encode(s);
+    end;
+  end;
+{$ENDIF}
 end;
 
 function TTaskThread.Compress: Boolean;
@@ -747,16 +790,23 @@ begin
 end;
 
 procedure TTaskThread.SetCurrentWorkingDir(AValue: String);
+{$IFNDEF UNIX}
 var
   s: UnicodeString;
+{$ENDIF}
 begin
   if FCurrentWorkingDir = AValue then Exit;
   FCurrentWorkingDir := CorrectPathSys(AValue);
+{$IFDEF UNIX}
+  // component cap only; see GetFileName
+  FCurrentMaxFileNameLength := FMDMaxImageFilePath;
+{$ELSE}
   s := UTF8Decode(FCurrentWorkingDir);
   if MainForm.cbOptionEnableLongNamePaths.Checked then
     FCurrentMaxFileNameLength := FMDMaxImageFilePath + Length(s)
   else
     FCurrentMaxFileNameLength := FMDMaxImageFilePath - Length(s);
+{$ENDIF}
 end;
 
 procedure TTaskThread.SetIsForDelete(AValue: Boolean);
@@ -1130,6 +1180,20 @@ begin
       end;
 
       //check path
+{$IFDEF UNIX}
+      if IsWindowsStylePath(Container.DownloadInfo.SaveTo) then
+      begin
+        // migrated Windows settings: refuse instead of creating a garbage
+        // relative "C:\..." directory under the CWD
+        Logger.SendError('SaveTo is a Windows-style path, not downloading: ' +
+          Container.DownloadInfo.SaveTo);
+        Container.DownloadInfo.Status :=
+          'Invalid save path (Windows path): ' + Container.DownloadInfo.SaveTo;
+        Container.Status := STATUS_FAILED;
+        ShowBalloonHint;
+        Exit;
+      end;
+{$ENDIF}
       if OptionGenerateChapterFolder then
       begin
         CurrentWorkingDir := CorrectPathSys(Container.DownloadInfo.SaveTo) +

@@ -241,18 +241,27 @@ var
 
 implementation
 
-{$IFDEF UNIX}
 uses
-  BaseUnix, StrUtils;
+  MultiLog{$IFDEF UNIX}, BaseUnix, StrUtils{$ENDIF};
+
+{$IFDEF UNIX}
 
 // getenv(Name) or $HOME/DefaultRel, always with trailing PathDelim
 function XDGBase(const EnvName, DefaultRel: String): String;
 var
-  v: String;
+  v, home: String;
 begin
   v := GetEnvironmentVariable(EnvName);
-  if v = '' then
-    v := IncludeTrailingPathDelimiter(GetEnvironmentVariable('HOME')) + DefaultRel;
+  // XDG spec: relative values are invalid and must be ignored
+  if (v = '') or (v[1] <> PathDelim) then
+  begin
+    home := GetEnvironmentVariable('HOME');
+    if home = '' then
+      raise Exception.Create('HOME is not set and ' + EnvName +
+        ' is not an absolute path; cannot determine FMD2 directories ' +
+        '(set HOME, ' + EnvName + ', or use --config-dir=PATH)');
+    v := IncludeTrailingPathDelimiter(home) + DefaultRel;
+  end;
   Result := IncludeTrailingPathDelimiter(v);
 end;
 
@@ -267,6 +276,8 @@ begin
       Result := Copy(AppParams[i], Length('--config-dir=') + 1, MaxInt);
   if Result = '' then
     Result := GetEnvironmentVariable('FMD2_CONFIG_DIR');
+  if Result <> '' then
+    Result := ExpandFileName(Result); // expands ~/ and makes it absolute
 end;
 
 // default downloads: XDG user-dirs (XDG_DOWNLOAD_DIR) else $HOME/Downloads
@@ -274,22 +285,42 @@ function DefaultDownloadsDir: String;
 var
   f: TStringList;
   i: Integer;
-  line, v: String;
+  line, v, home, cfgdir, dirsfile: String;
 begin
-  Result := IncludeTrailingPathDelimiter(GetEnvironmentVariable('HOME')) + 'Downloads';
+  home := GetEnvironmentVariable('HOME');
+  if home <> '' then
+    Result := IncludeTrailingPathDelimiter(home) + 'Downloads'
+  else
+    Result := 'Downloads';
+  cfgdir := GetEnvironmentVariable('XDG_CONFIG_HOME');
+  if (cfgdir = '') or (cfgdir[1] <> PathDelim) then
+  begin
+    if home = '' then
+      Exit;
+    cfgdir := IncludeTrailingPathDelimiter(home) + '.config';
+  end;
+  dirsfile := IncludeTrailingPathDelimiter(cfgdir) + 'user-dirs.dirs';
   f := TStringList.Create;
   try
-    if FileExists(GetEnvironmentVariable('HOME') + '/.config/user-dirs.dirs') then
+    if FileExists(dirsfile) then
     begin
-      f.LoadFromFile(GetEnvironmentVariable('HOME') + '/.config/user-dirs.dirs');
+      f.LoadFromFile(dirsfile);
       for i := 0 to f.Count - 1 do
       begin
         line := Trim(f[i]);
         if not AnsiStartsText('XDG_DOWNLOAD_DIR=', line) then
           Continue;
-        v := Copy(line, Length('XDG_DOWNLOAD_DIR=') + 1, MaxInt);
-        v := StringReplace(v, '"', '', [rfReplaceAll]);
-        v := StringReplace(v, '$HOME', GetEnvironmentVariable('HOME'), [rfReplaceAll]);
+        v := Trim(Copy(line, Length('XDG_DOWNLOAD_DIR=') + 1, MaxInt));
+        // strip only the surrounding quotes, keep any inside the path
+        if (Length(v) >= 2) and (v[1] = '"') and (v[Length(v)] = '"') then
+          v := Copy(v, 2, Length(v) - 2);
+        // expand only a leading $HOME/ (or ${HOME}/, or bare $HOME)
+        if AnsiStartsText('$HOME/', v) then
+          v := IncludeTrailingPathDelimiter(home) + Copy(v, Length('$HOME/') + 1, MaxInt)
+        else if AnsiStartsText('${HOME}/', v) then
+          v := IncludeTrailingPathDelimiter(home) + Copy(v, Length('${HOME}/') + 1, MaxInt)
+        else if v = '$HOME' then
+          v := home;
         if (v <> '') and DirectoryExistsUTF8(v) then
           Result := v;
         Break;
@@ -313,9 +344,13 @@ end;
 // contract rule 3: config/data dirs created 0700 on first launch
 procedure EnsureXDGDir(const Dir: String);
 begin
+  // chmod only a directory we just created; never tighten permissions of a
+  // pre-existing (possibly shared / user-managed) directory on every launch
   if not DirectoryExistsUTF8(Dir) then
+  begin
     ForceDirectoriesUTF8(Dir);
-  fpChmod(PChar(Dir), &700);
+    fpChmod(PChar(Dir), &700);
+  end;
 end;
 {$ENDIF}
 
@@ -335,9 +370,16 @@ procedure SetIniFiles;
 begin
   FreeIniFiles;
   settingsfile := TJSONIniFile.Create(SETTINGS_FILE);
-  // first launch: materialize settings.json in the config dir (contract)
+  // first launch: materialize settings.json in the config dir (contract);
+  // an unwritable config dir must degrade, not crash startup
   if not FileExists(SETTINGS_FILE) then
-    settingsfile.UpdateFile;
+    try
+      settingsfile.UpdateFile;
+    except
+      on E: Exception do
+        Logger.SendError('Cannot create settings file ' + SETTINGS_FILE +
+          ': ' + E.Message);
+    end;
 end;
 
 procedure ReadConfigFile;
@@ -391,6 +433,10 @@ begin
 end;
 
 procedure SetAppDataDirectory(const ADir: String);
+{$IFDEF UNIX}
+var
+  TmpLuaDir: String;
+{$ENDIF}
 begin
   APPDATA_DIRECTORY := CleanAndExpandDirectory(ADir);
 
@@ -425,8 +471,29 @@ begin
   if not DirectoryExistsUTF8(LUA_REPO_FOLDER) then
   begin
     if DirectoryExistsUTF8(FMD_DIRECTORY + 'lua') then
-      CopyDirTree(FMD_DIRECTORY + 'lua', ExcludeTrailingPathDelimiter(LUA_REPO_FOLDER));
-    if not DirectoryExistsUTF8(LUA_REPO_FOLDER) then
+    begin
+      // copy to a per-process temp dir and rename into place: an interrupted
+      // or failed copy leaves no partial tree behind, so the next launch
+      // retries instead of running forever with missing modules
+      TmpLuaDir := ExcludeTrailingPathDelimiter(LUA_REPO_FOLDER) +
+        '.tmp-' + IntToStr(GetProcessID);
+      if DirectoryExistsUTF8(TmpLuaDir) then
+        DeleteDirectory(TmpLuaDir, False);
+      if CopyDirTree(FMD_DIRECTORY + 'lua', TmpLuaDir) then
+      begin
+        if not RenameFileUTF8(TmpLuaDir,
+             ExcludeTrailingPathDelimiter(LUA_REPO_FOLDER)) then
+          DeleteDirectory(TmpLuaDir, False); // another instance won the race
+      end
+      else
+      begin
+        Logger.SendError('Failed to copy lua modules to ' + LUA_REPO_FOLDER +
+          '; will retry on next launch');
+        DeleteDirectory(TmpLuaDir, False);
+      end;
+    end
+    else
+      // nothing to copy from: create the (empty) user lua dir as before
       ForceDirectoriesUTF8(LUA_REPO_FOLDER);
   end;
 {$ELSE}

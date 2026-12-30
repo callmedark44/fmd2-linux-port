@@ -458,9 +458,12 @@ begin
     for I := 0 to GetEnvironmentVariableCount - 1 do
       Process.Environment.Add(GetEnvironmentString(I));
     Process.Execute;
+    if isPersistent then
+      Result := Process.ExitStatus = 0;
   except
     on E: Exception do
     begin
+      Result := False;
       // upstream {$else} branch referenced WriteLog_E/GetStackTraceInfo which
       // exist nowhere (never compiled); log via MultiLog like the rest of FMD
       Logger.SendError('RunExternalProcess.Error '#13#10 +

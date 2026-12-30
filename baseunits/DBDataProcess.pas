@@ -1255,14 +1255,29 @@ end;
 function TDBDataProcess.Search(ATitle: String): Boolean;
 var
   i: Integer;
+  Ready: Boolean;
   Titles: array[0..1] of TFieldValuePair;
 begin
-  if not FQuery.Active then
-    OpenTable(FTableName, True); // AddData/CloseTable leave the query closed
-  if FQuery.Active then
+  Ready := FQuery.Active;
+  if not Ready then
+  begin
+    // AddData/CloseTable leave the query closed. Search only needs the
+    // select text and an active transaction; opening the whole table here
+    // (OpenTable) just to close it again below is wasted work on big DBs.
+    if FConn.Connected and (FTableName <> '') and TableExist(FTableName) then
+    begin
+      if not FTrans.Active then
+        FTrans.Active := True;
+      if FSQLSelect = '' then
+        FSQLSelect := 'SELECT * FROM "' + FTableName + '"';
+      Ready := True;
+    end;
+  end;
+  if Ready then
   begin
     try
-      FQuery.Close;
+      if FQuery.Active then
+        FQuery.Close;
       with FQuery do
       begin
         SQL.Clear;

@@ -68,6 +68,7 @@ type
 
   THTTPMethodRedirectEvent = procedure(const AHTTP: THTTPSendThread; const URL: String) of object;
 
+{$IFDEF FMD_TEST}
   { FR-020 test seam: while MockHTTPRequest is assigned, HTTPMethod answers from
     this record instead of opening a socket (no network at all). A handler that
     returns False simulates a transport failure (timeout/refused): the request
@@ -80,6 +81,7 @@ type
   end;
 
   TMockHTTPRequestEvent = function(const AMethod, AURL: String; out AResponse: TMockHTTPResponse): Boolean;
+{$ENDIF}
 
   { THTTPSendThread }
 
@@ -98,7 +100,9 @@ type
     FOwnerCustomTerminate: TNotifyEvent;
     procedure SetTimeout(AValue: Integer);
     procedure OnOwnerTerminate(Sender: TObject);
+{$IFDEF FMD_TEST}
     function DoMockHTTPRequest(const AMethod, AURL: String): Boolean;
+{$ENDIF}
   protected
     procedure NormalizeHeaders;
     procedure SetHTTPCookies;
@@ -183,7 +187,9 @@ var
   DefaultProxyPort: String = '';
   DefaultProxyUser: String = '';
   DefaultProxyPass: String = '';
+{$IFDEF FMD_TEST}
   MockHTTPRequest: TMockHTTPRequestEvent = nil;
+{$ENDIF}
 
 implementation
 
@@ -570,6 +576,7 @@ begin
   inherited Destroy;
 end;
 
+{$IFDEF FMD_TEST}
 // answers MockHTTPRequest the way THTTPSend.HTTPMethod would answer a real
 // server: same status/header/document layout, ResultCode 500 when the
 // "connection" failed
@@ -598,6 +605,7 @@ begin
   FDocument.Position := 0;
   Result := True;
 end;
+{$ENDIF}
 
 function THTTPSendThread.HTTPMethod(const Method, URL: string): Boolean;
 var
@@ -610,9 +618,11 @@ begin
     if Assigned(OnBeforeHTTPMethod) then
       OnBeforeHTTPMethod(Self, amethod, aurl);
     SetHTTPCookies;
+{$IFDEF FMD_TEST}
     if Assigned(MockHTTPRequest) then
       Result := DoMockHTTPRequest(amethod, aurl)
     else
+{$ENDIF}
       Result := inherited HTTPMethod(amethod, aurl);
     if FEnabledCookies then
       ParseHTTPCookies

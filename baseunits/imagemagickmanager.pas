@@ -23,6 +23,7 @@ type
     FEnabled: Boolean;
     FMogrify: Boolean;
     FMagickPath: String;
+    FMagickExe: String; // 'magick' (IM7) or 'convert' (IM6 fallback, Unix)
     FSupportedFormats: TStringList;
     FCompressionTypes: TStringList;
     FSaveAs: String;
@@ -275,6 +276,7 @@ var
 begin
   Result := False;
   FMagickPath := '';
+  FMagickExe := 'magick';
   FLastError := '';
 
 {$IFDEF WINDOWS}
@@ -343,10 +345,18 @@ begin
     end;
   end;
 {$ELSE}
-  // 4. system PATH (ImageMagick ships `magick` on Linux)
+  // 4. system PATH (ImageMagick 7 ships `magick` on Linux)
   if FindDefaultExecutablePath('magick') <> '' then
   begin
     FMagickPath := ''; // Empty means use system PATH
+    Exit(True);
+  end;
+  // 5. ImageMagick 6 fallback: separate convert/identify/mogrify binaries
+  if (FindDefaultExecutablePath('convert') <> '') and
+     (FindDefaultExecutablePath('identify') <> '') then
+  begin
+    FMagickPath := '';
+    FMagickExe := 'convert';
     Exit(True);
   end;
 {$ENDIF}
@@ -356,6 +366,7 @@ end;
 
 function TImageMagickManager.IdentifyCommand(const QueryCommand: String): TStringList;
 var
+  ExeName: String;
   Process: TProcess;
   OutputStream: TMemoryStream;
   BytesRead: LongInt;
@@ -369,16 +380,18 @@ begin
     try
       // Set up the process 
       Process := TProcess.Create(nil);
+      ExeName := FMagickExe;
+      if ExeName = '' then
+        ExeName := 'magick';
+      if ExeName = 'convert' then
+        ExeName := 'identify'; // IM6: standalone identify binary
       if FMagickPath <> '' then
-      begin
-        Process.Executable := FMagickPath + 'magick';
-      end
+        Process.Executable := FMagickPath + ExeName
       else
-      begin
-        Process.Executable := 'magick';
-      end;
+        Process.Executable := ExeName;
 
-      Process.Parameters.Add('identify');
+      if FMagickExe <> 'convert' then
+        Process.Parameters.Add('identify');
       Process.Parameters.Add('-list');
       Process.Parameters.Add(QueryCommand);
       Process.Options := [poUsePipes, poStderrToOutPut, poNoConsole];
@@ -530,7 +543,8 @@ end;
 function TImageMagickManager.ExecuteMagickCommand(const Params: array of String; TimeoutMS: Cardinal = 300000): Boolean;
 var
   Process: TProcess;
-  Param, ErrorStreamOutput: String;
+  Param, ErrorStreamOutput, ExeName: String;
+  ParamIdx, StartIdx: Integer;
   ErrorStream: TMemoryStream;
   BytesRead: Integer;
   Buffer: array[0..4095] of Byte;
@@ -545,14 +559,22 @@ begin
     ErrorStream := TMemoryStream.Create;
     try
       // Configure process
-      if FMagickPath <> '' then
+      ExeName := FMagickExe;
+      if ExeName = '' then
+        ExeName := 'magick';
+      StartIdx := Low(Params);
+      // IM6: `magick mogrify ...` is the standalone `mogrify` binary;
+      // plain conversion params are already `convert` syntax
+      if (ExeName = 'convert') and (Length(Params) > 0) and
+         (Params[Low(Params)] = 'mogrify') then
       begin
-        Process.Executable := FMagickPath + 'magick';
-      end
-      else
-      begin
-        Process.Executable := 'magick';
+        ExeName := 'mogrify';
+        Inc(StartIdx);
       end;
+      if FMagickPath <> '' then
+        Process.Executable := FMagickPath + ExeName
+      else
+        Process.Executable := ExeName;
 
       Process.Options := [poUsePipes, poStderrToOutPut, poNoConsole];
       Process.ShowWindow := swoHIDE;
@@ -560,8 +582,9 @@ begin
 
       // Build command line
       CommandLine := Process.Executable;
-      for Param in Params do
+      for ParamIdx := StartIdx to High(Params) do
       begin
+        Param := Params[ParamIdx];
         Process.Parameters.Add(Param);
         CommandLine := CommandLine + ' ' + Param;
       end;

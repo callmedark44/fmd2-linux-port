@@ -1407,27 +1407,39 @@ end;
 
 procedure RemoveDuplicateStrings(Strs: array of TStringList; RemIndex: Integer);
 var
-  i, j, k: Integer;
+  i, k: Integer;
+  Seen: TStringList;
+  DupIdx: array of Integer;
 begin
   if Length(Strs) = 0 then
     Exit;
   if RemIndex > High(Strs) then
     Exit;
-  i := 0;
-  while i < Strs[RemIndex].Count do
-  begin
-    j := i + 1;
-    while j < Strs[RemIndex].Count do
+  // order-preserving dedupe: sorted seen-set (binary search) instead of the
+  // old O(n^2) pairwise scan; duplicate indices deleted descending so the
+  // parallel lists stay in sync
+  Seen := TStringList.Create;
+  try
+    Seen.CaseSensitive := True;
+    Seen.Sorted := True;
+    Seen.Duplicates := dupIgnore;
+    SetLength(DupIdx, 0);
+    for i := 0 to Strs[RemIndex].Count - 1 do
     begin
-      if Strs[RemIndex].Strings[i] = Strs[RemIndex].Strings[j] then
+      if Seen.IndexOf(Strs[RemIndex].Strings[i]) >= 0 then
       begin
-        for k := 0 to High(Strs) do
-          Strs[k].Delete(j);
+        SetLength(DupIdx, Length(DupIdx) + 1);
+        DupIdx[High(DupIdx)] := i;
       end
       else
-        Inc(j);
+        Seen.Add(Strs[RemIndex].Strings[i]);
     end;
-    Inc(i);
+    for i := High(DupIdx) downto 0 do
+      for k := 0 to High(Strs) do
+        if DupIdx[i] < Strs[k].Count then
+          Strs[k].Delete(DupIdx[i]);
+  finally
+    Seen.Free;
   end;
 end;
 
@@ -1501,7 +1513,10 @@ begin
   end;
   {$ELSE}
   if IsWindowsStylePath(Result) then
+  begin
+    Result := AppendPathDelim(Trim(Result));
     Exit;
+  end;
   Result := ExpandFileNameUTF8(TrimFilename(Path), FMD_DIRECTORY);
   {$ENDIF}
   Result := AppendPathDelim(Trim(Result));
