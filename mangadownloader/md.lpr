@@ -12,7 +12,7 @@ uses
   windows,
  {$endif}
   Interfaces, // this includes the LCL widgetset
-  {$ifdef linux}qt6,{$endif} // Qt6 palette API for the in-app theme combo
+  {$ifdef LCLQt6}qt6,{$endif} // Qt6 palette API for the in-app theme combo (only with the Qt6 widgetset; a gtk2 Linux build must not link Qt6Pas)
   Forms, LazFileUtils, jsonini, simpleipc, sqlite3dyn, uBaseUnit, FMDVars, webp,
   CheckUpdate, DBUpdater, SelfUpdater, uDownloadsManager, LuaWebsiteModules,
   LuaBase, SimpleException, Classes, sysutils, frmMain, frmCheckModules,
@@ -51,7 +51,7 @@ const
 
 {$R *.res}
 
-{$ifdef linux}
+{$ifdef LCLQt6}
 { Qt6/Linux counterpart of the Windows MetaDarkStyle hook: force the app
   palette so the in-app Theme combo (System/Dark/Light) actually does
   something. System(0) = touch nothing and follow KDE. Fusion keeps all
@@ -120,12 +120,31 @@ var
 begin
   WS := 'Fusion';
   StyleHandle := QApplication_setStyle(@WS);
+  if StyleHandle = nil then
+    WriteLn(StdErr, 'fmd: Fusion style unavailable, forced palette may ',
+      'only partially apply');
   P := QPalette_Create;
   ApplyGroup(QPaletteActive);
   ApplyGroup(QPaletteInactive);
+  ApplyGroup(QPaletteDisabled);
+  // disabled widgets get the same surfaces but grayed text, otherwise
+  // forced-dark renders dark-on-dark (and forced-light light-on-light)
+  if AForceDark then
+  begin
+    SetC(QPaletteDisabled, QPaletteWindowText, 140, 140, 140);
+    SetC(QPaletteDisabled, QPaletteText, 140, 140, 140);
+    SetC(QPaletteDisabled, QPaletteButtonText, 140, 140, 140);
+  end
+  else
+  begin
+    SetC(QPaletteDisabled, QPaletteWindowText, 120, 120, 120);
+    SetC(QPaletteDisabled, QPaletteText, 120, 120, 120);
+    SetC(QPaletteDisabled, QPaletteButtonText, 120, 120, 120);
+  end;
   QApplication_setPalette(P);
+  QPalette_destroy(P); // Qt copies the palette in setPalette
 end;
-{$endif linux}
+{$endif LCLQt6}
 
 begin
   {
@@ -363,13 +382,14 @@ begin
   Application.Initialize;
   // Without a usable screen (disconnected outputs, headless session) LCL's
   // TPopupNotifier crashes with a range check on negative widths — fail clean.
-  if Screen.Width < 100 then
+  if (Screen.Width < 100) or (Screen.Height < 100) then
   begin
-    WriteLn(StdErr, 'fmd: no usable display (Screen.Width=', Screen.Width,
-      '). Connect a monitor or run headless with QT_QPA_PLATFORM=offscreen.');
-    Halt(1);
+    WriteLn(StdErr, 'fmd: no usable display (Screen=', Screen.Width, 'x',
+      Screen.Height, '). Connect a monitor or run headless with ',
+      'QT_QPA_PLATFORM=offscreen.');
+    Exit; // clean shutdown (finalization + logger flush), not Halt(1)
   end;
-  {$ifdef linux}
+  {$ifdef LCLQt6}
   // honor the in-app Theme combo (0 System = follow KDE, 1 Dark, 2 Light);
   // must run after widgetset init (QApplication exists) and before forms
   if iDarkMode in [1, 2] then

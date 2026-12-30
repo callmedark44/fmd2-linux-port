@@ -4865,7 +4865,9 @@ var
     sub: TControl;
   begin
     Result := nil;
-    for i := 0 to AWin.ControlCount - 1 do
+    // topmost control is last in Controls[]; search front-to-back so an
+    // overlay panel wins over the control underneath it
+    for i := AWin.ControlCount - 1 downto 0 do
     begin
       c := AWin.Controls[i];
       if not c.Visible then

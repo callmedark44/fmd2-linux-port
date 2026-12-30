@@ -89,10 +89,15 @@ begin
 end;
 
 function ExtractURLsFromDroppedFiles(const FileNames: array of String): String;
+const
+  // dropped .txt/.html are parsed on the GUI thread; cap the size so a
+  // multi-GB file cannot freeze/OOM the app
+  MaxDropFileSize = 10 * 1024 * 1024;
 var
   URLs, Doc: TStringList;
   i: Integer;
-  fn, ext: String;
+  fn, ext, lower: String;
+  fs: TFileStream;
 
   procedure AddLines(const AList: TStringList);
   var
@@ -114,30 +119,42 @@ begin
     for i := Low(FileNames) to High(FileNames) do
     begin
       fn := FileNames[i];
-      if (Copy(fn, 1, 7) = 'http://') or (Copy(fn, 1, 8) = 'https://') then
+      lower := LowerCase(fn);
+      if Copy(lower, 1, 7) = 'file://' then
+      begin
+        // some widgetsets hand over file URIs instead of plain paths
+        // (file:///home/... -> /home/...); percent-escapes are left as-is
+        fn := Copy(fn, 8, MaxInt);
+        lower := LowerCase(fn);
+      end;
+      if (Copy(lower, 1, 7) = 'http://') or (Copy(lower, 1, 8) = 'https://') then
         URLs.Add(fn) // browsers pass link drags over as uri-list "paths"
       else if FileExists(fn) then
       begin
         ext := LowerCase(ExtractFileExt(fn));
-        if (ext = '.htm') or (ext = '.html') then
+        if (ext = '.htm') or (ext = '.html') or (ext = '.txt') then
         begin
-          Doc := TStringList.Create;
+          // one bad file (unreadable, race-deleted, huge) must not take
+          // down the whole drop
           try
-            Doc.LoadFromFile(fn);
-            Doc.Text := GetURLsFromHTML(Doc.Text);
-            AddLines(Doc);
-          finally
-            Doc.Free;
-          end;
-        end
-        else if ext = '.txt' then
-        begin
-          Doc := TStringList.Create;
-          try
-            Doc.LoadFromFile(fn);
-            AddLines(Doc);
-          finally
-            Doc.Free;
+            fs := TFileStream.Create(fn, fmOpenRead or fmShareDenyNone);
+            try
+              if fs.Size > MaxDropFileSize then
+                Continue;
+            finally
+              fs.Free;
+            end;
+            Doc := TStringList.Create;
+            try
+              Doc.LoadFromFile(fn);
+              if ext <> '.txt' then
+                Doc.Text := GetURLsFromHTML(Doc.Text);
+              AddLines(Doc);
+            finally
+              Doc.Free;
+            end;
+          except
+            // skip this file, keep processing the rest of the drop
           end;
         end;
       end;
@@ -157,6 +174,9 @@ begin
   AllowDropFiles := True;
   OnDropFiles := @FormDropFiles;
   AlphaBlend := True;
+  // LCL equivalent of the old WS_EX_TOOLWINDOW: keep the floating drop
+  // target out of the taskbar/pager
+  ShowInTaskBar := stNever;
 end;
 
 procedure TFormDropTarget.FormDropFiles(Sender: TObject;
