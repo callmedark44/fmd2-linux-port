@@ -146,6 +146,50 @@ jobs:
           path: fmd2-linux-x86_64.tar.gz
           if-no-files-found: error
 
+      - name: Build AppImage
+        run: |
+          runuser -u builder -- ./scripts/package-appimage.sh
+          ls -lh FMD2-*.AppImage
+
+      - name: AppImage startup smoke test
+        run: |
+          runuser -u builder -- bash -euo pipefail -c '
+            smoke_home=$(mktemp -d)
+            export HOME="$smoke_home"
+            export XDG_CONFIG_HOME="$smoke_home/.config"
+            export XDG_DATA_HOME="$smoke_home/.local/share"
+            export XDG_CACHE_HOME="$smoke_home/.cache"
+            export QT_QPA_PLATFORM=offscreen
+            export APPIMAGE_EXTRACT_AND_RUN=1
+            ./FMD2-*.AppImage >"$smoke_home/fmd.log" 2>&1 &
+            pid=$!
+            settings="$XDG_CONFIG_HOME/fmd2/settings.json"
+            for i in $(seq 1 25); do
+              if ! kill -0 "$pid" 2>/dev/null; then
+                echo "APPIMAGE SMOKE FAIL: exited during startup (after ${i}s)"
+                cat "$smoke_home/fmd.log" || true
+                exit 1
+              fi
+              if [ "$i" -ge 10 ] && [ -f "$settings" ]; then break; fi
+              sleep 1
+            done
+            kill "$pid" 2>/dev/null || true
+            sleep 2; kill -9 "$pid" 2>/dev/null || true
+            if [ ! -f "$settings" ]; then
+              echo "APPIMAGE SMOKE FAIL: settings.json not created"
+              cat "$smoke_home/fmd.log" || true
+              exit 1
+            fi
+            echo "APPIMAGE SMOKE OK: stayed up, settings created"
+          '
+
+      - name: Upload AppImage
+        uses: actions/upload-artifact@v4
+        with:
+          name: fmd2-appimage
+          path: FMD2-*.AppImage
+          if-no-files-found: error
+
       - name: Upload Arch package
         uses: actions/upload-artifact@v4
         with:
@@ -153,10 +197,90 @@ jobs:
           path: packaging/arch/*.pkg.tar.zst
           if-no-files-found: error
 
+  build-deb:
+    name: Debian trixie · .deb package
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The .deb must be built on Debian: an Arch-built binary links
+    # libcrypto.so.4 / newer glibc and will not run there.
+    container: debian:trixie
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Cache third-party packages (3rd/)
+        uses: actions/cache@v4
+        with:
+          path: 3rd
+          key: 3rd-debian-${{ hashFiles('scripts/build-deps.sh') }}
+          restore-keys: 3rd-debian-
+
+      - name: Install toolchain and libraries
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential git curl python3 ca-certificates file \
+            fpc lazarus 'lcl-qt6-*' 'lazarus-src-*' libqt6pas-dev \
+            libsqlite3-dev libssl-dev libpcre2-dev libwebp-dev \
+            libbrotli-dev libzstd-dev liblua5.4-dev libduktape-dev \
+            7zip hicolor-icon-theme
+
+      - name: Build and package .deb
+        run: |
+          export LAZARUSDIR="$(ls -d /usr/lib/lazarus/*/ | head -1)"
+          echo "LAZARUSDIR=$LAZARUSDIR"
+          ./scripts/build-deps.sh
+          lazbuild --lazarusdir="$LAZARUSDIR" \
+            --build-mode=Linux --widgetset=qt6 \
+            mangadownloader/md.lpi
+          ./scripts/package-deb.sh
+          ls -lh fmd2_*_amd64.deb
+
+      - name: .deb install + startup smoke test
+        run: |
+          apt-get install -y ./fmd2_*_amd64.deb
+          useradd --create-home builder
+          runuser -u builder -- bash -euo pipefail -c '
+            smoke_home=$(mktemp -d)
+            export HOME="$smoke_home"
+            export XDG_CONFIG_HOME="$smoke_home/.config"
+            export XDG_DATA_HOME="$smoke_home/.local/share"
+            export XDG_CACHE_HOME="$smoke_home/.cache"
+            export QT_QPA_PLATFORM=offscreen
+            fmd >"$smoke_home/fmd.log" 2>&1 &
+            pid=$!
+            settings="$XDG_CONFIG_HOME/fmd2/settings.json"
+            for i in $(seq 1 25); do
+              if ! kill -0 "$pid" 2>/dev/null; then
+                echo "DEB SMOKE FAIL: exited during startup (after ${i}s)"
+                cat "$smoke_home/fmd.log" || true
+                exit 1
+              fi
+              if [ "$i" -ge 10 ] && [ -f "$settings" ]; then break; fi
+              sleep 1
+            done
+            kill "$pid" 2>/dev/null || true
+            sleep 2; kill -9 "$pid" 2>/dev/null || true
+            if [ ! -f "$settings" ]; then
+              echo "DEB SMOKE FAIL: settings.json not created"
+              cat "$smoke_home/fmd.log" || true
+              exit 1
+            fi
+            echo "DEB SMOKE OK: installed package stayed up, settings created"
+          '
+
+      - name: Upload .deb package
+        uses: actions/upload-artifact@v4
+        with:
+          name: fmd2-deb
+          path: fmd2_*_amd64.deb
+          if-no-files-found: error
+
   release:
     name: GitHub release (tags only)
     if: startsWith(github.ref, 'refs/tags/')
-    needs: build
+    needs: [build, build-deb]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -179,5 +303,7 @@ jobs:
           files: |
             artifacts/fmd2-linux-x86_64.tar.gz
             artifacts/*.pkg.tar.zst
+            artifacts/FMD2-*.AppImage
+            artifacts/fmd2_*_amd64.deb
             license.txt
             licenses/THIRD-PARTY-LICENSE.txt
