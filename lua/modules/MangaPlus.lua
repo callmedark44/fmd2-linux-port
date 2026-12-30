@@ -58,7 +58,7 @@ local function ReadFile(file)
 end
 
 -- Read File and load it to proto
-local target_file = env.LuaDirectory .. 'modules\\MangaPlus.proto'
+local target_file = env.LuaDirectory .. 'modules/MangaPlus.proto' -- forward slash: works on Windows and Linux
 protoc.proto3_optional = true
 protoc:load(ReadFile(target_file))
 

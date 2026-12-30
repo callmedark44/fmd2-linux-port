@@ -275,3 +275,24 @@ do
   fi
 done
 [ "$fail" = 0 ] && echo "all packages built" || { echo "package build failures (see above)"; exit 1; }
+
+# --- pb.so (starwing/lua-protobuf, MIT): MangaPlus module does
+#     require 'pb'; Windows ships dist/*/pb.dll. Build the Linux .so
+#     beside the binary (bin/x86_64-linux/pb.so); LuaBase adds the exe
+#     dir to package.cpath. Lua 5.4 headers: system if present, else
+#     the pinned lua.org tarball (headers only, ABI-stable across 5.4.x).
+clone lua-protobuf https://github.com/starwing/lua-protobuf.git eecc41c492b7c833639f17e9b969688bb67edef6
+LUA_INC=""
+for d in /usr/include/lua5.4 /usr/include/lua54 /usr/include/lua; do
+  [ -f "$d/lua.h" ] && { LUA_INC="$d"; break; }
+done
+if [ -z "$LUA_INC" ]; then
+  echo "fetch lua 5.4.7 headers (no system lua.h)"
+  curl -fsSL -o "$THIRD/lua-5.4.7.tar.gz" https://www.lua.org/ftp/lua-5.4.7.tar.gz
+  echo "9fbf5e28ef86c69858f6d3d34eccc32e911c1a28b4120ff3e84aaa70cfbf1e30  $THIRD/lua-5.4.7.tar.gz" | sha256sum -c - >/dev/null
+  tar -xzf "$THIRD/lua-5.4.7.tar.gz" -C "$THIRD"
+  LUA_INC="$THIRD/lua-5.4.7/src"
+fi
+mkdir -p "$ROOT/bin/x86_64-linux"
+cc -O2 -fPIC -shared -I"$LUA_INC" -o "$ROOT/bin/x86_64-linux/pb.so" "$THIRD/lua-protobuf/pb.c"
+echo "OK    pb.so (lua-protobuf, headers: $LUA_INC)"

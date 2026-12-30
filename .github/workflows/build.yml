@@ -124,7 +124,14 @@ jobs:
               exit 1
             fi
             stop_fmd
-            echo "SMOKE OK: fmd stayed up, settings created at $settings"
+            # MangaPlus needs the pb protobuf module; its absence logs
+            # "module 'pb' not found" at startup (app log under XDG data).
+            if grep -rq "module 'pb' not found" "$smoke_home" 2>/dev/null; then
+              echo "SMOKE FAIL: pb.so not loadable (MangaPlus broken)"
+              grep -rh "pb" "$smoke_home" | head
+              exit 1
+            fi
+            echo "SMOKE OK: fmd stayed up, settings created, pb.so loads"
           '
 
       # A bare binary is not usable (no lua/images/languages data, no
@@ -132,7 +139,7 @@ jobs:
       - name: Prepare release tarball
         run: |
           mkdir -p /tmp/fmd2-release/fmd2-linux-x86_64
-          cp bin/x86_64-linux/fmd bin/x86_64-linux/fmd.dbg /tmp/fmd2-release/fmd2-linux-x86_64/
+          cp bin/x86_64-linux/fmd bin/x86_64-linux/fmd.dbg bin/x86_64-linux/pb.so /tmp/fmd2-release/fmd2-linux-x86_64/
           cp -a lua images languages /tmp/fmd2-release/fmd2-linux-x86_64/
           cp license.txt changelog.txt readme.rtf README.md /tmp/fmd2-release/fmd2-linux-x86_64/
           cp -a licenses /tmp/fmd2-release/fmd2-linux-x86_64/

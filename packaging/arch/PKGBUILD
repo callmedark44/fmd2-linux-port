@@ -4,7 +4,7 @@
 # scripts/build-deps.sh — commit-sha pinned, see tasks T006/T016, research R5).
 pkgname=fmd2
 pkgver=2.0.35.0
-pkgrel=3
+pkgrel=4
 pkgdesc="Free Manga Downloader 2 - manage and download manga from various websites"
 arch=('x86_64')
 url="https://github.com/callmedark44/fmd2-linux-port"
@@ -29,6 +29,7 @@ package() {
 
   # binary + external debug symbols (binary keeps a .gnu_debuglink to fmd.dbg)
   install -Dm755 bin/x86_64-linux/fmd "$pkgdir/usr/lib/fmd2/fmd"
+  install -Dm755 bin/x86_64-linux/pb.so "$pkgdir/usr/lib/fmd2/pb.so" # MangaPlus protobuf module
   install -Dm644 bin/x86_64-linux/fmd.dbg "$pkgdir/usr/lib/fmd2/fmd.dbg"
 
   # launcher + desktop entry + icons

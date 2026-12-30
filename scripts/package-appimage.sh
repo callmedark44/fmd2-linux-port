@@ -19,6 +19,7 @@ mkdir -p "$APPDIR/usr/lib/fmd2" "$APPDIR/usr/lib/qt6/plugins" \
          "$APPDIR/usr/share/icons/hicolor/256x256/apps"
 
 install -Dm755 "$BIN" "$APPDIR/usr/lib/fmd2/fmd"
+install -Dm755 bin/x86_64-linux/pb.so "$APPDIR/usr/lib/fmd2/pb.so" # MangaPlus protobuf module
 cp -a images languages lua "$APPDIR/usr/share/fmd2/"
 install -Dm644 changelog.txt readme.rtf -t "$APPDIR/usr/share/fmd2/"
 install -Dm644 license.txt "$APPDIR/usr/share/licenses/fmd2/license.txt"

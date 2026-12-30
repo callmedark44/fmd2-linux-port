@@ -285,7 +285,7 @@ was actually verified here. Upstream feature set = FMD2 2.0.34.5 (assessment
 
 | Feature | Validation |
 |---|---|
-| 52 Lua website modules + templates/utils (search, series, chapters) | module tree copied to XDG data dir at first run; modules initialize at startup (log) — *MangaPlus exception below* |
+| 52 Lua website modules + templates/utils (search, series, chapters) | module tree copied to XDG data dir at first run; modules initialize at startup (log), including MangaPlus (`pb.so` packaged) |
 | Search/browse/download core, queue engine, concurrency, pause/resume/cancel/retry logic | code paths unchanged (`uDownloadsManager.pas`); runtime behavior ⬜ (mock tests T028–T031, GUI parts of T038 not run) |
 | Favorites / download history / queue state (SQLite `favorites.db`, `downloads.db`, `downloadedchapters.db`) | schema + format unchanged; migration fixture: DBs intact, favorite row survives startup |
 | Settings format (`settings.json` JSON-ini) and all options | round-trip proven (fixture markers preserved verbatim) |
@@ -325,13 +325,12 @@ was actually verified here. Upstream feature set = FMD2 2.0.34.5 (assessment
 | Windows-only synapse SSL backends (`Crypt32`, `ssl_openssl_capi`, `ssl_sbb*`, …) | OpenSSL 3 backend (`ssl_openssl3`), cert verification stays on |
 | `7za.exe`, Windows runtime DLLs in `dist/` | distro packages (`7zip`, `lua54`, `duktape`, `openssl`, `sqlite`, …) via PKGBUILD deps |
 | Registry-based ImageMagick install lookup | PATH lookup (`magick`) |
-| **MangaPlus source** (needs `pb` Lua-protobuf; Windows ships `dist/*/pb.dll`) | ⚠ **currently unavailable** — startup logs `module 'pb' not found`, app continues. Fix path: build `pb.so` from `starwing/lua-protobuf` and place it on the Lua cpath (not packaged yet) |
+| **MangaPlus source** (needs `pb` Lua-protobuf; Windows ships `dist/*/pb.dll`) | ✅ `pb.so` built from pinned `starwing/lua-protobuf` in build-deps.sh, shipped beside the binary in every package; LuaBase adds the exe dir to `package.cpath` |
 | 12th UI language claimed by spec/quickstart | repo ships **11** `fmd.*.po` (file set matches upstream baseline) — discrepancy open (T052), not silently accepted |
 
 ## Known limitations — tasks T053/T055 (FR-011, FR-021)
 
 - **In-app updater** — checks this repo's releases and self-updates via the AppImage (package installs receive it in `~/Downloads`).
-- **MangaPlus source unusable** until a Linux `pb.so` is packaged (see table above); every other Lua module initialized normally in observed runs.
 - **No sleep-inhibition while downloading** (Windows-only API) — system may idle-sleep; `systemd-inhibit` is the manual workaround.
 - **Dark mode**: MetaDarkStyle not used on Linux; app follows the desktop theme.
 - **Desktop matrix is incomplete**: interactive rows (file dialogs, clipboard, notifications, window management, DnD, focus-on-second-launch, menu launch, uninstall) are ⬜ — this environment has no user session and no working synthetic input (T047 checklist above, SC-009 not yet claimed).

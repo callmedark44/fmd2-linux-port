@@ -18,6 +18,7 @@ STAGE="$(mktemp -d)/fmd2-deb"
 mkdir -p "$STAGE/DEBIAN"
 
 install -Dm755 "$BIN" "$STAGE/usr/lib/fmd2/fmd"
+install -Dm755 bin/x86_64-linux/pb.so "$STAGE/usr/lib/fmd2/pb.so" # MangaPlus protobuf module
 install -Dm755 packaging/arch/fmd "$STAGE/usr/bin/fmd"
 install -Dm644 packaging/arch/fmd2.desktop "$STAGE/usr/share/applications/fmd2.desktop"
 for size in 48 64 128 256; do

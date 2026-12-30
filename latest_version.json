@@ -11,8 +11,8 @@
     "changelog_url": "https://raw.githubusercontent.com/dazedcat19/FMD2/master/changelog.txt"
   },
   "x86_64-linux": {
-    "version": "2.0.35.2",
-    "download_url": "https://github.com/callmedark44/fmd2-linux-port/releases/download/v2.0.35.0-2/FMD2-2.0.35.0-x86_64.AppImage",
+    "version": "2.0.35.3",
+    "download_url": "https://github.com/callmedark44/fmd2-linux-port/releases/download/v2.0.35.0-3/FMD2-2.0.35.0-x86_64.AppImage",
     "changelog_url": "https://raw.githubusercontent.com/callmedark44/fmd2-linux-port/main/changelog.txt"
   }
 }
