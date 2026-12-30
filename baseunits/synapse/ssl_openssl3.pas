@@ -1,9 +1,9 @@
 {==============================================================================|
-| Project : Ararat Synapse                                       | 001.000.002 |
+| Project : Ararat Synapse                                       | 001.003.000 |
 |==============================================================================|
 | Content: SSL support by OpenSSL                                              |
 |==============================================================================|
-| Copyright (c)1999-2023, Lukas Gebauer                                        |
+| Copyright (c)1999-2026, Lukas Gebauer                                        |
 | All rights reserved.                                                         |
 |                                                                              |
 | Redistribution and use in source and binary forms, with or without           |
@@ -33,7 +33,7 @@
 | DAMAGE.                                                                      |
 |==============================================================================|
 | The Initial Developer of the Original Code is Lukas Gebauer (Czech Republic).|
-| Portions created by Lukas Gebauer are Copyright (c)2005-2023.                |
+| Portions created by Lukas Gebauer are Copyright (c)2005-2026.                |
 | Portions created by Petr Fejfar are Copyright (c)2011-2012.                  |
 | All Rights Reserved.                                                         |
 |==============================================================================|
@@ -99,7 +99,10 @@ type
   protected
     FSsl: PSSL;
     Fctx: PSSL_CTX;
+    FReuseSession: PSSL_SESSION;
     function SSLCheck: Boolean;
+    procedure SetIOError(err: integer);
+    function WaitIO(err: integer): boolean;
     function SetSslKeys: boolean;
     function Init(server:Boolean): Boolean;
     function DeInit: Boolean;
@@ -110,6 +113,7 @@ type
     {:See @inherited}
     constructor Create(const Value: TTCPBlockSocket); override;
     destructor Destroy; override;
+    procedure Assign(const Value: TCustomSSL); override;
     {:See @inherited}
     function LibVersion: String; override;
     {:See @inherited}
@@ -152,6 +156,8 @@ type
     function GetCipherAlgBits: integer; override;
     {:See @inherited}
     function GetVerifyCert: integer; override;
+    {:See @inherited}
+    function ImplementsEOF: boolean; override;
   end;
 
 implementation
@@ -179,12 +185,25 @@ begin
   FCiphers := 'DEFAULT';
   FSsl := nil;
   Fctx := nil;
+  FReuseSession := nil;
 end;
 
 destructor TSSLOpenSSL3.Destroy;
 begin
   DeInit;
+  if assigned(FReuseSession) then
+    SslSessionFree(FReuseSession);
   inherited Destroy;
+end;
+
+procedure TSSLOpenSSL3.Assign(const Value: TCustomSSL);
+begin
+  inherited Assign(Value);
+  if assigned(FReuseSession) then
+    SslSessionFree(FReuseSession);
+  FReuseSession := nil;
+  if (Value is TSSLOpenSSL3) and assigned(TSSLOpenSSL3(Value).FSsl) and Value.SSLEnabled then
+    FReuseSession := SslGet1Session(TSSLOpenSSL3(Value).FSsl);
 end;
 
 function TSSLOpenSSL3.LibVersion: String;
@@ -365,7 +384,7 @@ begin
         if SslCtxUsePrivateKeyFile(FCtx, FPrivateKeyFile, SSL_FILETYPE_ASN1) <> 1 then
           Exit;
     if FPrivateKey <> '' then
-      if SslCtxUsePrivateKeyASN1(EVP_PKEY_RSA, FCtx, FPrivateKey, length(FPrivateKey)) <> 1 then
+      if SslCtxUsePrivateKeyDER(FCtx, FPrivateKey) <> 1 then
         Exit;
     SSLCheck;
     if FCertCAFile <> '' then
@@ -390,7 +409,7 @@ begin
     if FPFX <> '' then
       if not LoadPFX(FPfx) then
         Exit;
-    if (FCertCAFile = '') and (FPFXfile = '') and (FPFX = '') then;
+    if (FCertCAFile = '') and (FPFXfile = '') and (FPFX = '') then
       if SslCtxSetDefaultVerifyPaths(FCtx) <> 1 then
         Exit;
     SSLCheck;
@@ -400,11 +419,17 @@ begin
   end;
 end;
 
+function TSSLOpenSSL3.ImplementsEOF: boolean;
+begin
+  Result := true;
+end;
+
 function TSSLOpenSSL3.Init(server:Boolean): Boolean;
 var
   s: AnsiString;
 begin
   Result := False;
+  FEOF := false;
   FLastErrorDesc := '';
   FLastError := 0;
   Fctx := SslCtxNew(SslMethodTLS); // best common protocol
@@ -438,6 +463,10 @@ begin
           SslCtxCtrl(Fctx, SSL_CTRL_SET_MAX_PROTO_VERSION, TLS1_3_VERSION, nil);
         end;
     end;
+    //peer closing connection without TLS close_notify is reported as regular EOF,
+    //same as closing of plain TCP socket. Protocols
+    //with own message framing still detect truncated data.
+    SslCtxSetOptions(Fctx, SSL_OP_IGNORE_UNEXPECTED_EOF);
     s := FCiphers;
     SslCtxSetCipherList(Fctx, s);
     if FVerifyCert then
@@ -509,6 +538,8 @@ begin
       SSLCheck;
       Exit;
     end;
+    if assigned(FReuseSession) then
+      SslSetSession(FSsl, FReuseSession);
     if SNIHost<>'' then
     begin
       SSLCtrl(Fssl, SSL_CTRL_SET_TLSEXT_HOSTNAME, TLSEXT_NAMETYPE_host_name, PAnsiChar(AnsiString(SNIHost)));
@@ -602,21 +633,67 @@ begin
   Result := True;
 end;
 
+procedure TSSLOpenSSL3.SetIOError(err: integer);
+var
+  e: integer;
+  s: AnsiString;
+begin
+  //keep SSL_get_error code in LastError (as before), add description from OpenSSL error queue
+  FLastError := err;
+  e := ErrGetError;
+  ErrClearError;
+  if e <> 0 then
+  begin
+    s := StringOfChar(#0, 256);
+    ErrErrorString(e, s, Length(s));
+    FLastErrorDesc := s;
+  end;
+end;
+
+function TSSLOpenSSL3.WaitIO(err: integer): boolean;
+begin
+  //Called when SSL_read/SSL_write returns SSL_ERROR_WANT_READ or SSL_ERROR_WANT_WRITE.
+  //Result @true = socket is ready, repeat SSL operation.
+  Result := false;
+  //Blocking socket: OpenSSL returns WANT_* only when socket timeout
+  //(SetRecvTimeout/SetSendTimeout) expired. Report it as timeout, do not retry.
+  if not FSocket.NonBlockMode then
+    Exit;
+  //Non-blocking socket: wait for socket (same timeout as for non-SSL send).
+  if err = SSL_ERROR_WANT_READ then
+    Result := FSocket.CanRead(FSocket.NonblockSendTimeout)
+  else
+    if err = SSL_ERROR_WANT_WRITE then
+      Result := FSocket.CanWrite(FSocket.NonblockSendTimeout);
+end;
+
 function TSSLOpenSSL3.SendBuffer(Buffer: TMemory; Len: Integer): Integer;
 var
   err: integer;
 begin
   FLastError := 0;
   FLastErrorDesc := '';
+  ErrClearError; //OpenSSL requires empty error queue before SSL_get_error
   repeat
     Result := SslWrite(FSsl, Buffer , Len);
     err := SslGetError(FSsl, Result);
-  until (err <> SSL_ERROR_WANT_READ) and (err <> SSL_ERROR_WANT_WRITE);
+  until ((err <> SSL_ERROR_WANT_READ) and (err <> SSL_ERROR_WANT_WRITE))
+    or not WaitIO(err);
+  if (err = SSL_ERROR_WANT_READ) or (err = SSL_ERROR_WANT_WRITE) then
+  begin
+    Result := 0;
+    FLastError := err;
+    FLastErrorDesc := 'SSL timeout';
+  end
+  else
   if err = SSL_ERROR_ZERO_RETURN then
-    Result := 0
+  begin
+    Result := 0;
+    FEOF := true;
+  end
   else
     if (err <> 0) then
-      FLastError := err;
+      SetIOError(err);
 end;
 
 function TSSLOpenSSL3.RecvBuffer(Buffer: TMemory; Len: Integer): Integer;
@@ -625,17 +702,27 @@ var
 begin
   FLastError := 0;
   FLastErrorDesc := '';
+  ErrClearError; //OpenSSL requires empty error queue before SSL_get_error
   repeat
     Result := SslRead(FSsl, Buffer , Len);
     err := SslGetError(FSsl, Result);
-  until (err <> SSL_ERROR_WANT_READ) and (err <> SSL_ERROR_WANT_WRITE);
-  if err = SSL_ERROR_ZERO_RETURN then
-    Result := 0
-  {pf}// Verze 1.1.0 byla s else tak jak to ted mam,
-      // ve verzi 1.1.1 bylo ELSE zruseno, ale pak je SSL_ERROR_ZERO_RETURN
-      // propagovano jako Chyba.
-  {pf} else {/pf} if (err <> 0) then
+  until ((err <> SSL_ERROR_WANT_READ) and (err <> SSL_ERROR_WANT_WRITE))
+    or not WaitIO(err);
+  if (err = SSL_ERROR_WANT_READ) or (err = SSL_ERROR_WANT_WRITE) then
+  begin
+    Result := 0;
     FLastError := err;
+    FLastErrorDesc := 'SSL timeout';
+  end
+  else
+  if err = SSL_ERROR_ZERO_RETURN then
+  begin
+    Result := 0;
+    FEOF := true;
+  end
+  else
+    if (err <> 0) then
+      SetIOError(err);
 end;
 
 function TSSLOpenSSL3.WaitingData: Integer;

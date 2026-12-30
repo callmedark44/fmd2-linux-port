@@ -20,16 +20,19 @@ function AESEncryptCBCSHA256Base64Pkcs7(const s, key, iv: String): string;
 function AESDecryptCBCSHA256Base64Pkcs7(const s, key, iv: String): string;
 function AESDecryptCBCMD5Base64ZerosPadding(const s, key, iv: String): String;
 function AESDecryptCBCHexBase64ZerosPadding(const s, key, iv: String): String;
+function AESEncryptCFB(const s, key, iv: String): String;
+function AESDecryptCFB(const s, key, iv: String): String;
 function AESEncryptCBC(const s, key, iv: String): String;
 function AESDecryptCBC(const s, key, iv: String): String;
 function AESEncryptECBPkcs7(const s, key: String): String;
 function AESDecryptECBPkcs7(const s, key: String): String;
 function AESCTR(const s, key, iv: String): String;
-function AESCFB(const s, key, iv: String): String;
 function AESOFB(const s, key, iv: String): String;
 function MD5Hex(const s: String): String;
+function HMAC_MD5Hex(const s, key: String): String;
 function RC4(const s, key: String): String;
 function PBKDF2SHA256(const password, salt: String; iterations, dkLen: Integer): String;
+function PBKDF2SHA512(const password, salt: String; iterations, dkLen: Integer): String;
 function EncodeBase64URL(const s: String): String;
 function DecodeBase64URL(const s: String): String;
 function AESEncryptGCM(const s, key, iv, aad: String): String;
@@ -48,18 +51,38 @@ function HMAC_SHA512Hex(const s, key: String): String;
 
 function X25519_PublicKey(const privKey: String): String;
 function X25519_SharedSecret(const privKey, pubKey: String): String;
+function P256_PublicKey(const privKey: String): String;
+function P256_SharedSecret(const privKey, pubKey: String): String;
+function P256_GenerateKeyPair(var privKey, pubKey: String): Boolean;
 function SecretStream_InitPull(const header, key: String; var state: String): Boolean;
 function SecretStream_Pull(var state: String; const chunk: String; var msg: String; var tag: Byte): Boolean;
 
 implementation
 
+function HexDigit(c: Char): Integer;
+begin
+  Result := 0;
+  case c of
+    '0'..'9': Result := Ord(c) - Ord('0');
+    'a'..'f': Result := Ord(c) - Ord('a') + 10;
+    'A'..'F': Result := Ord(c) - Ord('A') + 10;
+  end;
+end;
+
 function HexToStr(const h: String): String;
 var
-  i: Integer;
+  i, n: Integer;
 begin
-  SetLength(Result,Length(h) div 2);
-  for i:=1 to Length(Result) do
-    Result[i]:=Char(StrToInt('$'+Copy(h,(i*2)-1,2)));
+  Result := '';
+  n := Length(h);
+  if (n = 0) or ((n and 1) <> 0) then
+    Exit;
+  for i := 1 to n do
+    if not (h[i] in ['0'..'9', 'a'..'f', 'A'..'F']) then
+      Exit;
+  SetLength(Result, n div 2);
+  for i := 1 to Length(Result) do
+    Result[i] := Char((HexDigit(h[(i * 2) - 1]) shl 4) or HexDigit(h[i * 2]));
 end;
 
 procedure HexToBytes(const h: String; var o :TBytes);
@@ -125,6 +148,7 @@ var
 begin
   Result := '';
   if (s = '') or (key = '') or (iv = '') then Exit;
+  if Length(iv) <> 32 then Exit;
 
   with TDCP_rijndael.Create(nil) do
     try
@@ -152,6 +176,7 @@ var
 begin
   Result := '';
   if (s = '') or (key = '') or (iv = '') then Exit;
+  if Length(iv) <> 32 then Exit;
 
   with TDCP_rijndael.Create(nil) do
     try
@@ -164,6 +189,100 @@ begin
         DecryptCBC(data[1], Result[1], Length(data));
         Burn;
         Result := Pkcs7RemovePad(Result);
+      except
+        Result := '';
+      end;
+    finally
+      Free;
+    end;
+end;
+
+function AESEncryptCFB(const s, key, iv: String): String;
+var
+  keyBytes: TBytes;
+  ivBytes: array[0..15] of Byte;
+  Feedback: array[0..15] of Byte;
+  Keystream: array[0..15] of Byte;
+  i, j, n: Integer;
+begin
+  Result := '';
+  if (s = '') or (key = '') or (iv = '') then Exit;
+
+  SetLength(keyBytes, Length(key));
+  for i := 0 to Length(key) - 1 do
+    keyBytes[i] := Byte(key[i + 1]);
+
+  FillChar(ivBytes, SizeOf(ivBytes), 0);
+  for i := 0 to Min(15, Length(iv) - 1) do
+    ivBytes[i] := Byte(iv[i + 1]);
+
+  Move(ivBytes[0], Feedback[0], 16);
+  SetLength(Result, Length(s));
+
+  with TDCP_rijndael.Create(nil) do
+    try
+      try
+        Init(keyBytes[0], Length(keyBytes) * 8, nil);
+        i := 0;
+        while i < Length(s) do
+        begin
+          EncryptECB(Feedback, Keystream);
+          n := Min(16, Length(s) - i);
+          for j := 0 to n - 1 do
+          begin
+            Result[i + j + 1] := Char(Byte(s[i + j + 1]) xor Keystream[j]);
+            Feedback[j] := Byte(Result[i + j + 1]);
+          end;
+          Inc(i, n);
+        end;
+        Burn;
+      except
+        Result := '';
+      end;
+    finally
+      Free;
+    end;
+end;
+
+function AESDecryptCFB(const s, key, iv: String): String;
+var
+  keyBytes: TBytes;
+  ivBytes: array[0..15] of Byte;
+  Feedback: array[0..15] of Byte;
+  Keystream: array[0..15] of Byte;
+  i, j, n: Integer;
+begin
+  Result := '';
+  if (s = '') or (key = '') or (iv = '') then Exit;
+
+  SetLength(keyBytes, Length(key));
+  for i := 0 to Length(key) - 1 do
+    keyBytes[i] := Byte(key[i + 1]);
+
+  FillChar(ivBytes, SizeOf(ivBytes), 0);
+  for i := 0 to Min(15, Length(iv) - 1) do
+    ivBytes[i] := Byte(iv[i + 1]);
+
+  Move(ivBytes[0], Feedback[0], 16);
+  SetLength(Result, Length(s));
+
+  with TDCP_rijndael.Create(nil) do
+    try
+      try
+        Init(keyBytes[0], Length(keyBytes) * 8, nil);
+        i := 0;
+        while i < Length(s) do
+        begin
+          EncryptECB(Feedback, Keystream);
+          n := Min(16, Length(s) - i);
+          for j := 0 to n - 1 do
+          begin
+            Result[i + j + 1] := Char(Byte(s[i + j + 1]) xor Keystream[j]);
+            Feedback[j] := Byte(s[i + j + 1]);
+          end;
+          Inc(i, n);
+        end;
+        Burn;
       except
         Result := '';
       end;
@@ -238,9 +357,12 @@ end;
 
 function AESDecryptCBCMD5Base64ZerosPadding(const s, key, iv: String): String;
 begin
+  Result := '';
   if (s = '') or (key = '') or (iv = '') then Exit;
 
   Result := AESDecryptCBC(DecodeStringBase64(s), MD5Hex(key), iv);
+  while (Length(Result) > 0) and (Result[Length(Result)] = #0) do
+    SetLength(Result, Length(Result) - 1);
 end;
 
 function AESDecryptCBCHexBase64ZerosPadding(const s, key, iv: String): String;
@@ -250,6 +372,7 @@ var
 begin
   Result := '';
   if (s = '') or (key = '') or (iv = '') then Exit;
+  if Length(iv) <> 32 then Exit;
 
   HexToBytes(key, keyBytes);
   HexToBytes(iv, ivBytes);
@@ -272,7 +395,7 @@ begin
     end;
 end;
 
-function MD5Hex(const s: String): String;
+function MD5Raw(const s: String): String;
 var
   h: array[0..15] of Byte;
 begin
@@ -284,18 +407,81 @@ begin
     finally
       Free;
     end;
-  Result := LowerCase(StrToHexStr(BytesToString(h)));
+  SetString(Result, PChar(@h[0]), 16);
+end;
+
+function MD5Hex(const s: String): String;
+begin
+  Result := LowerCase(StrToHexStr(MD5Raw(s)));
+end;
+
+function HMAC_MD5Hex(const s, key: String): String;
+const
+  BLOCK_SIZE = 64;
+var
+  k: String;
+  ipad, opad: array[0..BLOCK_SIZE - 1] of Byte;
+  inner, outer: array[0..15] of Byte;
+  i: Integer;
+  mac: String;
+begin
+  if Length(key) > BLOCK_SIZE then
+    k := MD5Raw(key)
+  else
+    k := key;
+
+  for i := 0 to BLOCK_SIZE - 1 do
+  begin
+    if i < Length(k) then
+    begin
+      ipad[i] := Byte(k[i + 1]) xor $36;
+      opad[i] := Byte(k[i + 1]) xor $5C;
+    end
+    else
+    begin
+      ipad[i] := $36;
+      opad[i] := $5C;
+    end;
+  end;
+
+  with TDCP_md5.Create(nil) do
+    try
+      Init;
+      Update(ipad[0], BLOCK_SIZE);
+      Update(s[1], Length(s));
+      Final(inner);
+    finally
+      Free;
+    end;
+
+  with TDCP_md5.Create(nil) do
+    try
+      Init;
+      Update(opad[0], BLOCK_SIZE);
+      Update(inner[0], 16);
+      Final(outer);
+    finally
+      Free;
+    end;
+
+  SetString(mac, PChar(@outer[0]), 16);
+  Result := LowerCase(StrToHexStr(mac));
 end;
 
 function RC4(const s, key: String): String;
 begin
   Result := '';
-  if (s = '') or (key = '') then Exit;
+  if (s = '') or (key = '') or (Length(key) > 256) then Exit;
 
   SetLength(Result, Length(s));
   with TDCP_rc4.Create(nil) do
   try
-    Init(key[1], Length(key) * 8, nil);
+    try
+      Init(key[1], Length(key) * 8, nil);
+    except
+      Result := '';
+      Exit;
+    end;
     Encrypt(s[1], Result[1], Length(s));
     Burn;
   finally
@@ -303,12 +489,10 @@ begin
   end;
 end;
 
-function SHA1Hex(const s: String): String;
+function SHA1Raw(const s: String): String;
 var
   digest: array[0..19] of Byte;
 begin
-  Result := '';
-  if s = '' then Exit;
   with TDCP_sha1.Create(nil) do
     try
       Init;
@@ -317,7 +501,12 @@ begin
     finally
       Free;
     end;
-  Result := LowerCase(StrToHexStr(BytesToString(digest)));
+  SetString(Result, PChar(@digest[0]), 20);
+end;
+
+function SHA1Hex(const s: String): String;
+begin
+  Result := LowerCase(StrToHexStr(SHA1Raw(s)));
 end;
 
 function HMAC_SHA1Hex(const s, key: String): String;
@@ -330,11 +519,8 @@ var
   i: Integer;
   innerStr: String;
 begin
-  Result := '';
-  if (s = '') or (key = '') then Exit;
-
   if Length(key) > BLOCK_SIZE then
-    k := SHA1Hex(key)
+    k := SHA1Raw(key)
   else
     k := key;
 
@@ -402,12 +588,9 @@ const
 var
   k: String;
   ipad, opad: array[0..BLOCK_SIZE - 1] of Byte;
-  inner: array[0..31] of Byte;
-  outer: array[0..31] of Byte;
+  inner, outer: array[0..31] of Byte;
   i: Integer;
 begin
-  if (s = '') or (key = '') then Exit;
-
   if Length(key) > BLOCK_SIZE then
     k := SHA256(key)
   else
@@ -452,8 +635,6 @@ end;
 
 function HMAC_SHA256Hex(const s, key: String): String;
 begin
-  if (s = '') or (key = '') then Exit;
-
   Result := LowerCase(StrToHexStr(HMAC_SHA256(s, key)));
 end;
 
@@ -483,12 +664,9 @@ const
 var
   k: String;
   ipad, opad: array[0..BLOCK_SIZE - 1] of Byte;
-  inner: array[0..63] of Byte;
-  outer: array[0..63] of Byte;
+  inner, outer: array[0..63] of Byte;
   i: Integer;
 begin
-  if (s = '') or (key = '') then Exit;
-
   if Length(key) > BLOCK_SIZE then
     k := SHA512(key)
   else
@@ -533,15 +711,13 @@ end;
 
 function HMAC_SHA512Hex(const s, key: String): String;
 begin
-  if (s = '') or (key = '') then Exit;
-
   Result := LowerCase(StrToHexStr(HMAC_SHA512(s, key)));
 end;
 
 function AESEncryptECBPkcs7(const s, key: String): String;
 var
   keyBytes: TBytes;
-  i: Integer;
+  i, n: Integer;
   padded: String;
 begin
   Result := '';
@@ -557,7 +733,9 @@ begin
       try
         Init(keyBytes[0], Length(keyBytes) * 8, nil);
         SetLength(Result, Length(padded));
-        EncryptECB(padded[1], Result[1]);
+        n := Length(padded) div 16;
+        for i := 0 to n - 1 do
+          EncryptECB(padded[i * 16 + 1], Result[i * 16 + 1]);
         Burn;
       except
         Result := '';
@@ -570,10 +748,11 @@ end;
 function AESDecryptECBPkcs7(const s, key: String): String;
 var
   keyBytes: TBytes;
-  i: Integer;
+  i, n: Integer;
 begin
   Result := '';
   if (s = '') or (key = '') then Exit;
+  if (Length(s) mod 16) <> 0 then Exit;
 
   SetLength(keyBytes, Length(key));
   for i := 0 to Length(key) - 1 do
@@ -584,7 +763,9 @@ begin
       try
         Init(keyBytes[0], Length(keyBytes) * 8, nil);
         SetLength(Result, Length(s));
-        DecryptECB(s[1], Result[1]);
+        n := Length(s) div 16;
+        for i := 0 to n - 1 do
+          DecryptECB(s[i * 16 + 1], Result[i * 16 + 1]);
         Burn;
         Result := Pkcs7RemovePad(Result);
       except
@@ -643,53 +824,6 @@ begin
           end;
 
           Inc(i, 16);
-        end;
-        Burn;
-      except
-        Result := '';
-      end;
-    finally
-      Free;
-    end;
-end;
-
-function AESCFB(const s, key, iv: String): String;
-var
-  keyBytes: TBytes;
-  ivBytes: array[0..15] of Byte;
-  Feedback: array[0..15] of Byte;
-  Keystream: array[0..15] of Byte;
-  i, j, n: Integer;
-begin
-  Result := '';
-  if (s = '') or (key = '') or (iv = '') then Exit;
-
-  SetLength(keyBytes, Length(key));
-  for i := 0 to Length(key) - 1 do
-    keyBytes[i] := Byte(key[i + 1]);
-
-  FillChar(ivBytes, SizeOf(ivBytes), 0);
-  for i := 0 to Min(15, Length(iv) - 1) do
-    ivBytes[i] := Byte(iv[i + 1]);
-
-  Move(ivBytes[0], Feedback[0], 16);
-  SetLength(Result, Length(s));
-
-  with TDCP_rijndael.Create(nil) do
-    try
-      try
-        Init(keyBytes[0], Length(keyBytes) * 8, nil);
-        i := 0;
-        while i < Length(s) do
-        begin
-          EncryptECB(Feedback, Keystream);
-          n := Min(16, Length(s) - i);
-          for j := 0 to n - 1 do
-          begin
-            Result[i + j + 1] := Char(Byte(s[i + j + 1]) xor Keystream[j]);
-            Feedback[j] := Byte(Result[i + j + 1]);
-          end;
-          Inc(i, n);
         end;
         Burn;
       except
@@ -770,6 +904,41 @@ begin
     begin
       U := HMAC_SHA256(U, password);
       for k := 1 to 32 do
+        T[k] := Char(Byte(T[k]) xor Byte(U[k]));
+    end;
+
+    Result := Result + T;
+  end;
+
+  SetLength(Result, dkLen);
+end;
+
+function PBKDF2SHA512(const password, salt: String; iterations, dkLen: Integer): String;
+var
+  blockCount, i, j, k: Integer;
+  T, U: String;
+  saltBlock: String;
+  blockNum: array[0..3] of Byte;
+begin
+  Result := '';
+  if (password = '') or (salt = '') or (iterations < 1) or (dkLen < 1) then Exit;
+
+  blockCount := (dkLen + 63) div 64;
+
+  for i := 1 to blockCount do
+  begin
+    blockNum[0] := (i shr 24) and $FF;
+    blockNum[1] := (i shr 16) and $FF;
+    blockNum[2] := (i shr 8) and $FF;
+    blockNum[3] := i and $FF;
+    SetString(saltBlock, PChar(@blockNum[0]), 4);
+    U := HMAC_SHA512(salt + saltBlock, password);
+    T := U;
+
+    for j := 2 to iterations do
+    begin
+      U := HMAC_SHA512(U, password);
+      for k := 1 to 64 do
         T[k] := Char(Byte(T[k]) xor Byte(U[k]));
     end;
 
@@ -945,7 +1114,12 @@ begin
 
   Cipher := TDCP_rijndael.Create(nil);
   try
-    Cipher.Init(keyBytes[0], Length(keyBytes) * 8, nil);
+    try
+      Cipher.Init(keyBytes[0], Length(keyBytes) * 8, nil);
+    except
+      Result := '';
+      Exit;
+    end;
     Cipher.EncryptECB(ZeroBlock, H);
 
     if Length(iv) = 12 then
@@ -1014,7 +1188,12 @@ begin
 
   Cipher := TDCP_rijndael.Create(nil);
   try
-    Cipher.Init(keyBytes[0], Length(keyBytes) * 8, nil);
+    try
+      Cipher.Init(keyBytes[0], Length(keyBytes) * 8, nil);
+    except
+      Result := '';
+      Exit;
+    end;
     Cipher.EncryptECB(ZeroBlock, H);
 
     if Length(iv) = 12 then
@@ -1431,6 +1610,156 @@ begin
         EVP_PKEY_free(peer);
     end;
   end;
+end;
+
+const
+  EVP_PKEY_EC = 408;
+
+type
+  PP256Byte = ^PByte;
+
+function d2i_PUBKEY(a: PPointer; pp: PP256Byte; length: PtrUInt): Pointer; cdecl; external LIBCRYPTO_DLL;
+function d2i_PrivateKey(t: Integer; a: PPointer; pp: PP256Byte; length: PtrUInt): Pointer; cdecl; external LIBCRYPTO_DLL;
+function i2d_PUBKEY(pkey: Pointer; pp: PP256Byte): Integer; cdecl; external LIBCRYPTO_DLL;
+function i2d_PrivateKey(pkey: Pointer; pp: PP256Byte): Integer; cdecl; external LIBCRYPTO_DLL;
+function EVP_PKEY_CTX_new_id(id: Integer; e: Pointer): Pointer; cdecl; external LIBCRYPTO_DLL;
+function EVP_PKEY_keygen_init(ctx: Pointer): Integer; cdecl; external LIBCRYPTO_DLL;
+function EVP_PKEY_keygen(ctx: Pointer; ppkey: PPointer): Integer; cdecl; external LIBCRYPTO_DLL;
+function EVP_PKEY_CTX_set_group_name(ctx: Pointer; name: PAnsiChar): Integer; cdecl; external LIBCRYPTO_DLL;
+
+const
+  P256_SPKI_PREFIX: array[0..25] of Byte = (
+    $30, $59, $30, $13, $06, $07, $2A, $86, $48, $CE, $3D, $02, $01,
+    $06, $08, $2A, $86, $48, $CE, $3D, $03, $01, $07, $03, $42, $00);
+
+  P256_SEC1_HEAD: array[0..6] of Byte = ($30, $31, $02, $01, $01, $04, $20);
+  P256_SEC1_TAIL: array[0..11] of Byte = ($A0, $0A, $06, $08, $2A, $86, $48, $CE, $3D, $03, $01, $07);
+
+function P256_LoadPrivateKey(const privKey: String): Pointer;
+var
+  der: array[0..50] of Byte;
+  p: PByte;
+begin
+  Result := nil;
+  if Length(privKey) = 32 then
+  begin
+    Move(P256_SEC1_HEAD[0], der[0], 7);
+    Move(privKey[1], der[7], 32);
+    Move(P256_SEC1_TAIL[0], der[39], 12);
+    p := @der[0];
+    Result := d2i_PrivateKey(EVP_PKEY_EC, nil, @p, 51);
+  end;
+end;
+
+function P256_LoadPublicKey(const pubKey: String): Pointer;
+var
+  der: array[0..90] of Byte;
+  p: PByte;
+begin
+  Result := nil;
+  if (Length(pubKey) = 65) and (pubKey[1] = #$04) then
+  begin
+    Move(P256_SPKI_PREFIX[0], der[0], 26);
+    Move(pubKey[1], der[26], 65);
+    p := @der[0];
+    Result := d2i_PUBKEY(nil, @p, 91);
+  end;
+end;
+
+function P256_PublicKey(const privKey: String): String;
+var
+  pkey: Pointer;
+  buf: array[0..255] of Byte;
+  pp: PByte;
+  n: Integer;
+begin
+  Result := '';
+  pkey := P256_LoadPrivateKey(privKey);
+  if pkey = nil then Exit;
+  try
+    pp := @buf[0];
+    n := i2d_PUBKEY(pkey, @pp);
+    if (n = 91) and (n <= SizeOf(buf)) and CompareMem(@buf[0], @P256_SPKI_PREFIX[0], 26) then
+      SetString(Result, PChar(@buf[26]), 65);
+  finally
+    EVP_PKEY_free(pkey);
+  end;
+end;
+
+function P256_SharedSecret(const privKey, pubKey: String): String;
+var
+  priv, peer, ctx: Pointer;
+  len: SizeUInt;
+  q: array[0..31] of Byte;
+begin
+  Result := '';
+  priv := P256_LoadPrivateKey(privKey);
+  peer := P256_LoadPublicKey(pubKey);
+  ctx := nil;
+  try
+    if (priv <> nil) and (peer <> nil) then
+      ctx := EVP_PKEY_CTX_new(priv, nil);
+    if ctx <> nil then
+    begin
+      if (EVP_PKEY_derive_init(ctx) = 1) and
+         (EVP_PKEY_derive_set_peer(ctx, peer) = 1) then
+      begin
+        len := 32;
+        if (EVP_PKEY_derive(ctx, @q[0], len) = 1) and (len = 32) then
+          SetString(Result, PChar(@q[0]), 32);
+      end;
+    end;
+  finally
+    if ctx <> nil then
+      EVP_PKEY_CTX_free(ctx);
+    if priv <> nil then
+      EVP_PKEY_free(priv);
+    if peer <> nil then
+      EVP_PKEY_free(peer);
+  end;
+end;
+
+function P256_GenerateKeyPair(var privKey, pubKey: String): Boolean;
+var
+  ctx, pkey: Pointer;
+  buf: array[0..255] of Byte;
+  pp: PByte;
+  n, i: Integer;
+begin
+  Result := False;
+  privKey := '';
+  pubKey := '';
+  ctx := EVP_PKEY_CTX_new_id(EVP_PKEY_EC, nil);
+  if ctx = nil then Exit;
+  try
+    pkey := nil;
+    if (EVP_PKEY_keygen_init(ctx) = 1) and
+       (EVP_PKEY_CTX_set_group_name(ctx, PAnsiChar('prime256v1')) = 1) and
+       (EVP_PKEY_keygen(ctx, @pkey) = 1) and (pkey <> nil) then
+    begin
+      try
+        pp := @buf[0];
+        n := i2d_PUBKEY(pkey, @pp);
+        if (n = 91) and (n <= SizeOf(buf)) and CompareMem(@buf[0], @P256_SPKI_PREFIX[0], 26) then
+          SetString(pubKey, PChar(@buf[26]), 65);
+        pp := @buf[0];
+        n := i2d_PrivateKey(pkey, @pp);
+        if (n > 37) and (n <= SizeOf(buf)) then
+          for i := 0 to n - 37 do
+            if (buf[i] = $02) and (buf[i + 1] = $01) and (buf[i + 2] = $01) and
+               (buf[i + 3] = $04) and (buf[i + 4] = $20) then
+            begin
+              SetString(privKey, PChar(@buf[i + 5]), 32);
+              Break;
+            end;
+      finally
+        EVP_PKEY_free(pkey);
+      end;
+    end;
+  finally
+    EVP_PKEY_CTX_free(ctx);
+  end;
+  Result := (privKey <> '') and (pubKey <> '');
 end;
 
 procedure SecretStreamCounterReset(var st: TSecretStreamState);

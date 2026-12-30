@@ -350,11 +350,8 @@ type
       MangaURL,
       MangaTitle,
       ChapterURL,
-      ChapterTitle,
-      ChapterURLPrefix: String;
+      ChapterTitle: String;
       TestToCheck: Integer;
-      MangaURLAddRootHost: Boolean;
-      ChapterURLAddRootHost: Boolean;
       Module: Pointer;
       constructor Create;
       destructor Destroy; override;
@@ -3047,9 +3044,6 @@ end;
 constructor TMangaCheck.Create;
 begin
   inherited Create;
-  ChapterURLPrefix := '';
-  MangaURLAddRootHost := True;
-  ChapterURLAddRootHost := True;
 end;
 
 destructor TMangaCheck.Destroy;

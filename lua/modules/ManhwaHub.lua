@@ -1,23 +1,8 @@
 ----------------------------------------------------------------------------------------------------
--- Module Initialization
+-- Template Configuration
 ----------------------------------------------------------------------------------------------------
 
-function Init()
-	local m = NewWebsiteModule()
-	m.ID                       = '37bdfd91c4364454a0fd6c361dd25d7a'
-	m.Name                     = 'Baek 100 Scans'
-	m.RootURL                  = 'https://baektoons.com'
-	m.Category                 = 'English-Scanlation'
-	m.OnGetNameAndLink         = 'GetNameAndLink'
-	m.OnGetInfo                = 'GetInfo'
-	m.OnGetPageNumber          = 'GetPageNumber'
-end
-
-----------------------------------------------------------------------------------------------------
--- Local Constants
-----------------------------------------------------------------------------------------------------
-
-local Template = require 'templates.MangaThemesia'
+local Template = require 'templates.Madara'
 
 ----------------------------------------------------------------------------------------------------
 -- Event Functions
@@ -42,4 +27,19 @@ function GetPageNumber()
 	Template.GetPageNumber()
 
 	return true
+end
+
+----------------------------------------------------------------------------------------------------
+-- Module Initialization
+----------------------------------------------------------------------------------------------------
+
+function Init()
+	local m = NewWebsiteModule()
+	m.ID                       = '6b55c3db5499420c9e20acf363ba9d40'
+	m.Name                     = 'ManhwaHub'
+	m.RootURL                  = 'https://manhwahub.to'
+	m.Category                 = 'H-Sites'
+	m.OnGetNameAndLink         = 'GetNameAndLink'
+	m.OnGetInfo                = 'GetInfo'
+	m.OnGetPageNumber          = 'GetPageNumber'
 end

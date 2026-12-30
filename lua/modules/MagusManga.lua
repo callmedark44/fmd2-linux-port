@@ -2,7 +2,8 @@
 -- Template Configuration
 ----------------------------------------------------------------------------------------------------
 
-local Template = require 'templates.VTheme'
+local Template = require 'templates.EZManga'
+API_URL = 'https://api.magustoon.org/api/v1'
 
 ----------------------------------------------------------------------------------------------------
 -- Event Functions
@@ -11,6 +12,13 @@ local Template = require 'templates.VTheme'
 -- Sign in to the current website.
 function Login()
 	Template.Login()
+
+	return no_error
+end
+
+-- Get the page count of the manga list of the current website.
+function GetDirectoryPageNumber()
+	Template.GetDirectoryPageNumber()
 
 	return no_error
 end
@@ -46,11 +54,13 @@ function Init()
 	m.Name                     = 'Magus Manga'
 	m.RootURL                  = 'https://magustoon.org'
 	m.Category                 = 'English-Scanlation'
+	m.OnGetDirectoryPageNumber = 'GetDirectoryPageNumber'
 	m.OnGetNameAndLink         = 'GetNameAndLink'
 	m.OnGetInfo                = 'GetInfo'
 	m.OnGetPageNumber          = 'GetPageNumber'
 	m.OnLogin                  = 'Login'
 	m.AccountSupport           = true
+	m.SortedList               = true
 
 	local slang = require 'fmd.env'.SelectedLanguage
 	local translations = {
