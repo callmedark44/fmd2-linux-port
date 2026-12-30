@@ -1,0 +1,105 @@
+name: 🌐 Website module request
+description: Suggest a new website module
+title: "[request-website module] "
+labels: [Site Request]
+body:
+  - type: checkboxes
+    attributes:
+      label: Prerequisites
+      description: To rule out invalid issues, confirm and check each one of the checkboxes.
+      options:
+        - label: I have checked that the module does not already exist by searching the [supported websites](https://github.com/dazedcat19/FMD2/blob/master/docs/SUPPORTED_WEBSITES.md) and verified that it does not appear there.
+          required: true
+        - label: I have searched [existing issues](https://github.com/dazedcat19/FMD2/issues) both open & closed, and confirm that this is a new unreported issue.
+          required: true
+        - label: I'm using the latest version of the application.
+          required: true
+        - label: All website modules are up to date.
+          required: true
+
+  - type: input
+    attributes:
+      label: Name
+      placeholder: |
+        WebsiteName
+    validations:
+      required: true
+ 
+  - type: input
+    attributes:
+      label: Root URL
+      placeholder: |
+        https://example.com
+    validations:
+      required: true
+
+  - type: input
+    attributes:
+      label: Directory list URL
+      placeholder: |
+        https://example.com/manga-list
+    validations:
+      required: true
+
+  - type: input
+    attributes:
+      label: Example manga info URL
+      description: |
+        Manga info should contains chapter list or provide a way to get the chapter list.
+      placeholder: |
+        https://example.com/manga/title
+    validations:
+      required: true
+
+  - type: input
+    attributes:
+      label: Example chapter URL
+      placeholder: |
+        https://example.com/manga/title/chapter-1
+    validations:
+      required: true
+
+  - type: dropdown
+    attributes:
+      label: Language
+      description: |
+        If the language is not in the list, select **Other** and write the language in **Additional details** section.
+      options:
+        - Arabic
+        - English
+        - French
+        - German
+        - Indonesian
+        - Italian
+        - Portuguese
+        - Raw
+        - Russian
+        - Spanish
+        - Turkish
+        - Vietnamese
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    attributes:
+      label: Scanlation
+      description: |
+        Is it a scanlation group website?
+      options:
+        - "No"
+        - "Yes"
+    validations:
+      required: true
+
+  - type: textarea
+    attributes:
+      label: Website relationship
+      placeholder: |
+        If applicable describe the relation with any other website (eg : "alternative domain, copy of ...")
+
+  - type: textarea
+    attributes:
+      label: Additional details
+      placeholder: |
+        Add any other context details that you may have found (like template to reuse)

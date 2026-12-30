@@ -12,6 +12,11 @@ msgstr ""
 "X-Generator: Poedit 2.4.1\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+#: brotlidec.serrloadfailed
+#, object-pascal-format
+msgid "Can not load Brotli compression library \"%s\". Check your installation."
+msgstr ""
+
 #: checkupdate.rs_btncheckupdates
 msgctxt "checkupdate.rs_btncheckupdates"
 msgid "Check for latest version"
@@ -822,6 +827,32 @@ msgstr ""
 msgid "Select None"
 msgstr ""
 
+#: tformcheckmodules.vtmodules.header.columns[1].text
+msgid "Module Name"
+msgstr ""
+
+#: tformcheckmodules.vtmodules.header.columns[2].text
+msgctxt "tformcheckmodules.vtmodules.header.columns[2].text"
+msgid "Filename"
+msgstr ""
+
+#: tformcheckmodules.vtmodules.header.columns[3].text
+msgid "CheckSite"
+msgstr ""
+
+#: tformcheckmodules.vtmodules.header.columns[4].text
+msgid "CheckChapter"
+msgstr ""
+
+#: tformcheckmodules.vtmodules.header.columns[5].text
+msgctxt "tformcheckmodules.vtmodules.header.columns[5].text"
+msgid "Status"
+msgstr "Status"
+
+#: tformcheckmodules.vtmodules.header.columns[6].text
+msgid "Details"
+msgstr ""
+
 #: tformdroptarget.miaddtofavorites.caption
 msgctxt "tformdroptarget.miaddtofavorites.caption"
 msgid "Add to favorites"
@@ -920,6 +951,7 @@ msgid "Show update warning"
 msgstr ""
 
 #: tluamodulesupdaterform.vtluamodulesrepos.header.columns[0].text
+msgctxt "tluamodulesupdaterform.vtluamodulesrepos.header.columns[0].text"
 msgid "Filename"
 msgstr ""
 
@@ -1011,7 +1043,6 @@ msgid "Visit my blog"
 msgstr "Odwiedź mój blog"
 
 #: tmainform.caption
-#, fuzzy
 msgctxt "tmainform.caption"
 msgid "Free Manga Downloader"
 msgstr "Free Manga Downloader"
@@ -1784,7 +1815,6 @@ msgid "Title"
 msgstr "Tytuł"
 
 #: tmainform.lbimageconversionhint.caption
-#, fuzzy
 msgctxt "tmainform.lbimageconversionhint.caption"
 msgid "[?]"
 msgstr "[?]"
@@ -1795,7 +1825,6 @@ msgid "Image Compression type"
 msgstr ""
 
 #: tmainform.lbimagemagickhint.caption
-#, fuzzy
 msgctxt "tmainform.lbimagemagickhint.caption"
 msgid "[?]"
 msgstr "[?]"
@@ -2172,6 +2201,10 @@ msgstr "Zobacz informacje o mandze"
 #: tmainform.mifavoriteschangesaveto.caption
 msgid "Change \"Save to\""
 msgstr "Zmień \"Zapisz do\""
+
+#: tmainform.mifavoritescheckmissingchapters.caption
+msgid "Check for missing chapters"
+msgstr ""
 
 #: tmainform.mifavoriteschecknewchapter.caption
 msgctxt "tmainform.mifavoriteschecknewchapter.caption"
@@ -2608,7 +2641,6 @@ msgid "Save to"
 msgstr "Zapisz do"
 
 #: tmainform.vtfavorites.header.columns[6].text
-#, fuzzy
 msgctxt "tmainform.vtfavorites.header.columns[6].text"
 msgid "Date added"
 msgstr "Dodano"
@@ -2765,7 +2797,6 @@ msgid "Converting..."
 msgstr ""
 
 #: udownloadsmanager.rs_disabled
-#, fuzzy
 msgctxt "udownloadsmanager.rs_disabled"
 msgid "Disabled"
 msgstr "Wyłączone"
@@ -2940,5 +2971,10 @@ msgstr ""
 #: webp.serrloadfailed
 #, object-pascal-format
 msgid "Can not load WebP codec library \"%s\". Check your installation."
+msgstr ""
+
+#: zstddec.serrloadfailed
+#, object-pascal-format
+msgid "Can not load Zstd compression library \"%s\". Check your installation."
 msgstr ""
 

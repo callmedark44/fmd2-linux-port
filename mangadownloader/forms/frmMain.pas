@@ -1246,8 +1246,8 @@ begin
 
   if IsDarkModeEnabled then
   begin
-    TryEnforceDarkStyleForCtrl(rmAbout);
-    TryEnforceDarkStyleForCtrl(rmInformation);
+    rmAbout.BorderStyle := bsNone;
+    rmInformation.BorderStyle := bsNone;
   end;
 
   // load about
@@ -6317,8 +6317,14 @@ begin
 
     // imagemagick
     TImageMagickManager.Instance.Enabled := ckImageMagick.Checked;
-    TImageMagickManager.Instance.SaveAs := cbImageMagickSaveAs.Items.ValueFromIndex[cbImageMagickSaveAs.ItemIndex];
-    TImageMagickManager.Instance.Compression := cbImageMagickCompression.Items.ValueFromIndex[cbImageMagickCompression.ItemIndex];
+    if cbImageMagickSaveAs.ItemIndex > -1 then
+    begin
+      TImageMagickManager.Instance.SaveAs := cbImageMagickSaveAs.Items[cbImageMagickSaveAs.ItemIndex];
+    end;
+    if cbImageMagickCompression.ItemIndex > -1 then
+    begin
+      TImageMagickManager.Instance.Compression := cbImageMagickCompression.Items[cbImageMagickCompression.ItemIndex];
+    end;
     TImageMagickManager.Instance.Quality := seImageMagickQuality.Value;
 
     // update
