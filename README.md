@@ -5,7 +5,19 @@ the free, open-source manga manager and downloader written in Object Pascal
 (Lazarus / Free Pascal).
 
 It runs on Linux with the Qt6 widgetset, keeps its data in the usual XDG
-locations, and ships with an Arch package and a desktop entry.
+locations, and ships as an AppImage, a Debian package and an Arch package,
+with in-app auto-update from this repo's releases.
+
+## Download
+
+Grab the latest build from
+[**Releases**](https://github.com/callmedark44/fmd2-linux-port/releases/latest):
+
+- **AppImage** (any distro): `FMD2-*-x86_64.AppImage` — `chmod +x` and run;
+  it updates itself in place when a new release appears.
+- **Debian/Ubuntu**: `fmd2_*_amd64.deb` — `sudo apt install ./fmd2_*_amd64.deb`
+- **Arch**: `fmd2-*-x86_64.pkg.tar.zst` — `sudo pacman -U fmd2-*.pkg.tar.zst`
+- **Tarball**: binary + data dirs + licenses, for manual installs.
 
 > [!IMPORTANT]
 > **This is a port, not an actively maintained fork.** It works — it builds,
@@ -70,12 +82,13 @@ pollutes the checkout with `3rd/`, `bin/` and other build output.
 
 ## Continuous integration
 
-Every push and pull request runs [.github/workflows/build.yml](.github/workflows/build.yml)
-on an Arch Linux container: it builds the pinned third-party packages,
-compiles `fmd`, runs a headless Linux startup smoke test (`ldd` must
-resolve, the binary must stay up under offscreen Qt and create its
-settings), produces the Arch package and a release tarball (binary + data
-dirs + licenses), and uploads both as workflow artifacts.
+Every push and pull request runs [.github/workflows/build.yml](.github/workflows/build.yml):
+Arch and Debian trixie jobs build the pinned third-party packages, compile
+`fmd`, run headless Linux startup smoke tests (the binary, the AppImage and
+the installed .deb must each stay up under offscreen Qt and create their
+settings), and produce the AppImage, .deb, Arch package and release tarball.
+Tagging a release publishes all of them. CodeQL analyzes the workflows,
+JavaScript and Python on every push.
 
 ## What changed for Linux
 
@@ -83,7 +96,8 @@ dirs + licenses), and uploads both as workflow artifacts.
 - Qt6 widgetset, correct process spawning and path handling on Linux
 - OpenSSL 3 dynamic TLS (certificate verification stays enabled)
 - Lua website modules loaded from the XDG data directory
-- Arch packaging, `.desktop` entry and icons
+- AppImage, .deb and Arch packaging, `.desktop` entry and icons
+- In-app auto-update from this repo's GitHub releases
 
 Port details live in [docs/LINUX_PORT.md](docs/LINUX_PORT.md).
 
