@@ -12,7 +12,7 @@
 | Verification method | Clone of upstream `master`, `git archive` of baseline compared with `diff -rq` against working copy |
 | Upstream HEAD checked | `ad3a5b6` (2026-10-04) "Tapas: Fixed all (#3281)" |
 | Result | **Application source is byte-identical to upstream HEAD.** Only differences: upstream-only `.gitattributes`, `.github/`, `.gitmodules`; our `.gitignore` (upstream's + `.opencode/` + OS-noise + `3rd/`) |
-| Baseline tag | `upstream-2.0.34.5` (pristine, 1074 files) |
+| Baseline commit | `d0f4794` (pristine upstream snapshot, 1074 files; no `upstream-2.0.34.5` tag exists — upstream syncs land as snapshot merges parented on this commit) |
 
 **Important discovery**: upstream declares a git submodule `3rd/internettools` → `https://github.com/benibela/internettools.git` (`.gitmodules`). Our snapshot lacks `3rd/`; InternetTools is fetched pinned by `scripts/build-deps.sh` (T006).
 

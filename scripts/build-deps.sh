@@ -9,18 +9,40 @@ THIRD="$ROOT/3rd"
 LAZARUSDIR="${LAZARUSDIR:-/usr/lib/lazarus}"
 mkdir -p "$THIRD"
 
-LAZBUILD="lazbuild --lazarusdir=$LAZARUSDIR"
-command -v lazbuild >/dev/null || { echo "lazbuild not found"; exit 1; }
+LAZBUILD=(lazbuild --lazarusdir="$LAZARUSDIR")
+for cmd in git curl python3 cc sha256sum lazbuild; do
+  command -v "$cmd" >/dev/null || { echo "required tool not found: $cmd"; exit 1; }
+done
 
 clone() { # clone <name> <url> <commit>
-  local name="$1" url="$2" sha="$3"
-  if [ -d "$THIRD/$name/.git" ]; then
+  # Shallow-fetch exactly the pinned commit (no full-history clones).
+  # Existing trees (incl. old full clones and CI-cached 3rd/) are reused:
+  # the pin is fetched only if it is not already present, so bumping a pin
+  # works in an existing tree instead of failing checkout.
+  local name="$1" url="$2" sha="$3" dir="$THIRD/$1"
+  case "$name" in */*|..) echo "bad clone name: $name"; exit 1;; esac
+  if [ -d "$dir/.git" ]; then
     echo "have  $name"
   else
+    if [ -e "$dir" ]; then
+      # Interrupted clone/fetch left a non-repo directory: start over
+      # instead of failing on every subsequent run.
+      echo "recover $name: removing incomplete $dir"
+      rm -rf "$dir"
+    fi
     echo "fetch $name <- $url @ ${sha:0:7}"
-    git clone -q "$url" "$THIRD/$name"
+    mkdir -p "$dir"
+    git -C "$dir" init -q
+    git -C "$dir" remote add origin "$url"
   fi
-  git -C "$THIRD/$name" checkout -q "$sha"
+  git -C "$dir" remote set-url origin "$url" 2>/dev/null \
+    || git -C "$dir" remote add origin "$url"
+  if ! git -C "$dir" cat-file -e "$sha^{commit}" 2>/dev/null; then
+    echo "fetch $name @ ${sha:0:7}"
+    git -C "$dir" fetch -q --depth 1 --no-tags origin "$sha" \
+      || git -C "$dir" fetch -q --no-tags origin
+  fi
+  git -C "$dir" checkout -q "$sha"
 }
 
 # package sources -> md.lpi RequiredPackages (commits pinned 2026-10-08)
@@ -35,14 +57,14 @@ clone metadarkstyle        https://github.com/zamtmn/metadarkstyle.git        44
 # LCL Extensions, LCL, LazControls, TAChart, RunTimeTypeInfoControls ship with
 # the Arch `lazarus` package (lclextensions_package.lpk etc.) — nothing to fetch.
 
-# InternetTools regex engine data (README: FLRE.pas + PUCU.pas live in data/)
-if [ -d "$THIRD/internettools" ]; then
-  IT="$THIRD/internettools"
-  [ -f "$IT/data/FLRE.pas" ] || clone flre https://github.com/BeRo1985/flre.git 147b5178d62f08d133954044769033d5a9d86861
-  [ -f "$IT/data/PUCU.pas" ] || clone pucu https://github.com/BeRo1985/pucu.git 60ca8230e47e12438a29fc53806936aa2b627dc5
-  [ -f "$IT/data/FLRE.pas" ] || cp "$THIRD/flre/src/FLRE.pas" "$IT/data/FLRE.pas"
-  [ -f "$IT/data/PUCU.pas" ] || cp "$THIRD/pucu/src/PUCU.pas" "$IT/data/PUCU.pas"
-fi
+# InternetTools regex engine data (README: FLRE.pas + PUCU.pas live in data/).
+# Always clone + copy: guarding on destination existence kept stale copies
+# (and never fetched new pins) after a pin bump.
+IT="$THIRD/internettools"
+clone flre https://github.com/BeRo1985/flre.git 147b5178d62f08d133954044769033d5a9d86861
+clone pucu https://github.com/BeRo1985/pucu.git 60ca8230e47e12438a29fc53806936aa2b627dc5
+cp -f "$THIRD/flre/src/FLRE.pas" "$IT/data/FLRE.pas"
+cp -f "$THIRD/pucu/src/PUCU.pas" "$IT/data/PUCU.pas"
 
 # --- laz_synapse: FMD's vendored synapse (baseunits/synapse) is what upstream
 # actually compiles (md.lpi OtherUnitFiles) and it is self-consistent on Linux.
@@ -66,7 +88,7 @@ mkdir -p "$GEN"
   echo '      </SearchPaths>'
   echo '    </CompilerOptions>'
   echo '    <Description Value="Synapse networking library (vendored FMD2 copy)"/>'
-  echo '    <License Value="Modified LGPL"/>'
+  echo '    <License Value="BSD-3-Clause"/>'
   n=0; items=""
   # Windows-only synapse units: not referenced outside synapse (audit §6.3),
   # cannot compile on Linux (Crypt32/Windows/SBB APIs) — excluded from package.
@@ -96,9 +118,19 @@ mkdir -p "$GEN"
   echo '  </Package>'
   echo '</CONFIG>'
 } > "$GEN/laz_synapse.lpk"
-echo "gen   $GEN/laz_synapse.lpk ($(grep -c '<Item' <<<"$(grep -A200 '<Files' "$GEN/laz_synapse.lpk")" || true) entries)"
+echo "gen   $GEN/laz_synapse.lpk ($n entries)"
 
 # --- Linux patches for pinned upstream packages (idempotent) -----------------
+# A patch whose grep guard no longer matches must fail HERE, naming the
+# patch, not later as an opaque unit-not-found compile error.
+verify_patch() { # verify_patch <id> <fixed-string> <file>
+  grep -qF "$2" "$3" || { echo "patch $1 failed: '$2' not in $3 (upstream layout changed?)"; exit 1; }
+}
+verify_patch_absent() { # verify_patch_absent <id> <regex> <file>
+  if grep -q "$2" "$3"; then
+    echo "patch $1 failed: '$2' still in $3 (upstream layout changed?)"; exit 1
+  fi
+}
 # UP1: virtualtreeview_package: units/$(LCLWidgetType) has no dir for qt6
 #      (repo ships units/qt, units/gtk2 …) → FakeActiveX not found on qt6.
 vt_lpk="$THIRD/virtualtreeview/virtualtreeview_package.lpk"
@@ -106,23 +138,29 @@ if grep -q 'Value="units/\$(LCLWidgetType)"' "$vt_lpk"; then
   sed -i 's|Value="units/\$(LCLWidgetType)"|Value="units/$(LCLWidgetType);units/qt;units/gtk2"|' "$vt_lpk"
   echo "patch virtualtreeview_package.lpk: add units/qt,units/gtk2 fallback"
 fi
+verify_patch UP1 'units/$(LCLWidgetType);units/qt;units/gtk2' "$vt_lpk"
 # UP1b: include/intf/$(LCLWidgetType) has no qt6 dir either (vtgraphicsi.inc …)
 if grep -q 'Value="include/intf/\$(LCLWidgetType);units;include/intf"' "$vt_lpk"; then
   sed -i 's|Value="include/intf/\$(LCLWidgetType);units;include/intf"|Value="include/intf/$(LCLWidgetType);units;include/intf;include/intf/qt;include/intf/gtk2"|' "$vt_lpk"
   echo "patch virtualtreeview_package.lpk: add include/intf/qt,gtk2 fallback"
 fi
+verify_patch UP1b 'include/intf/$(LCLWidgetType);units;include/intf;include/intf/qt;include/intf/gtk2' "$vt_lpk"
 # UP1c: include/intf/qt/vtgraphicsi.inc hard-references unit `qt4` (dead since
 #       Lazarus 2.x; only the `uses` line mentions it) → retarget to qt6.
 if grep -q 'qt4, qtobjects' "$THIRD/virtualtreeview/include/intf/qt/vtgraphicsi.inc"; then
   sed -i 's|qt4, qtobjects|qt6, qtobjects|' "$THIRD/virtualtreeview/include/intf/qt/vtgraphicsi.inc"
   echo "patch virtualtreeview include/intf/qt/vtgraphicsi.inc: qt4 -> qt6"
 fi
+verify_patch UP1c 'qt6, qtobjects' "$THIRD/virtualtreeview/include/intf/qt/vtgraphicsi.inc"
+verify_patch_absent UP1c 'qt4, qtobjects' "$THIRD/virtualtreeview/include/intf/qt/vtgraphicsi.inc"
 # UP3: VirtualTrees.pas — unqualified 3-arg Move() resolves to a 2-arg Classes
 #      Move in this FPC/scope; qualify as System.Move (3 call sites).
 if grep -q '[^m.]Move(FPositionToIndex\[' "$THIRD/virtualtreeview/VirtualTrees.pas"; then
   sed -i 's|\([^m.]\)Move(FPositionToIndex\[|\1System.Move(FPositionToIndex[|g' "$THIRD/virtualtreeview/VirtualTrees.pas"
   echo "patch VirtualTrees.pas: Move(FPositionToIndex -> System.Move (3 sites)"
 fi
+verify_patch UP3 'System.Move(FPositionToIndex[' "$THIRD/virtualtreeview/VirtualTrees.pas"
+verify_patch_absent UP3 '[^m.]Move(FPositionToIndex\[' "$THIRD/virtualtreeview/VirtualTrees.pas"
 # UP2: internettools.lpk: synapse (httpsend) not declared as dependency.
 it_lpk="$THIRD/internettools/internettools.lpk"
 if ! grep -q '<PackageName Value="laz_synapse"/>' "$it_lpk"; then
@@ -137,6 +175,7 @@ open(p, 'w').write(s.replace(old, new, 1))
 EOF
   echo "patch internettools.lpk: +RequiredPkgs laz_synapse"
 fi
+verify_patch UP2 '<PackageName Value="laz_synapse"/>' "$it_lpk"
 
 # --- duk_module_duktape (duktape extras, MIT): system libduktape.so does not
 #     export duk_module_duktape_init, but JS require() inside Duktape.ExecJS
@@ -161,8 +200,14 @@ fi
 
 # --- Register package links with lazbuild (idempotent) -----------------------
 register() {
-  local lpk="$1"
-  $LAZBUILD --add-package-link "$lpk" 2>&1 | grep -E "Registering|Error" || true
+  local lpk="$1" out
+  if out="$("${LAZBUILD[@]}" --add-package-link "$lpk" 2>&1)"; then
+    printf '%s\n' "$out" | grep -E "Registering|Error" || true
+  else
+    echo "FAIL  register $lpk"
+    printf '%s\n' "$out"
+    return 1
+  fi
 }
 for lpk in \
   "$GEN/laz_synapse.lpk" \
@@ -195,10 +240,16 @@ for lpk in \
   "$THIRD/customcontrols/Addon/MultiLog/customcontrols_addon_multilog.lpk" \
   "$THIRD/internettools/internettools.lpk"
 do
-  if $LAZBUILD --widgetset=qt6 "$lpk" >/tmp/build-deps-pkg.log 2>&1; then
+  log="$THIRD/build-$(basename "$lpk" .lpk).log"
+  if "${LAZBUILD[@]}" --widgetset=qt6 "$lpk" >"$log" 2>&1; then
     echo "OK    $(basename "$lpk")"
   else
-    echo "FAIL  $(basename "$lpk")"; tail -5 /tmp/build-deps-pkg.log; fail=1
+    echo "FAIL  $(basename "$lpk")"
+    # Surface the actual compiler errors, not just the last lines (the
+    # FPC 3.2.4 InternetTools failure was undiagnosable from tail -5).
+    grep -E 'Error:|Fatal:' "$log" || tail -40 "$log"
+    echo "(full log: $log)"
+    fail=1
   fi
 done
 [ "$fail" = 0 ] && echo "all packages built" || { echo "package build failures (see above)"; exit 1; }

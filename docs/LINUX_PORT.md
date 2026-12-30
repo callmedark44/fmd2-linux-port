@@ -1,6 +1,6 @@
 # FMD2 Linux Port — Build, Install, Troubleshooting & Limitations
 
-**Status**: Linux port builds and packages on Arch (Qt6); headless validation done 2026-10-08, interactive desktop rows still marked ⬜ where not run. Not actively maintained — see README.
+**Status**: synced to upstream master `48555a0` (2.0.35.0+7) on 2026-12-30. Headless validation was done 2026-10-08 on FPC 3.2.2; interactive desktop rows still marked ⬜ where not run. **CI is currently red**: Arch moved to FPC 3.2.4, which breaks compilation of the pinned InternetTools package (`data/bbutils.pas`, 2 errors; InternetTools is already at its upstream HEAD, so the fix is a local patch in `scripts/build-deps.sh`, not a pin bump). Not actively maintained — see README.
 
 ## Requirements
 
@@ -9,9 +9,9 @@ Verified on Arch via `scripts/check-deps.sh` (T005, 2026-10-08): **21 ok, 0 miss
 | Category | Packages (Arch) | Status |
 |---|---|---|
 | Toolchain | `fpc` 3.2.2-11, `lazarus` 4.8-1, `qt6pas` 6.2.10-4 | ✅ |
-| Runtime libs | `openssl` 3.6.5-1, `sqlite` 3.53.4-1, `pcre2` 10.49-1, `libwebp` 1.6.0-2, `brotli` 1.2.0-1, `zstd` 1.5.7-3, `lua` 5.5.1-1 | ✅ |
+| Runtime libs | `openssl` 3.6.5-1, `sqlite` 3.53.4-1, `pcre2` 10.49-1, `libwebp` 1.6.0-2, `brotli` 1.2.0-1, `zstd` 1.5.7-3, `lua54` (binary links `liblua5.4.so.5.4`, **not** `lua` 5.5) | ✅ |
 | External CLI | `7zip` 26.03-1 (`/usr/bin/7z`) | ✅ |
-| Shared libs | `libssl.so.3`, `libcrypto.so.3`, `libsqlite3.so`, `libpcre2-8.so`, `libwebp.so`, `libbrotlidec.so`, `libzstd.so` | ✅ |
+| Shared libs | `libssl.so.3`, `libcrypto.so.3`, `libsqlite3.so`, `libpcre2-8.so`, `libwebp.so`, `libbrotlidec.so`, `libzstd.so`, `libduktape.so`, `liblua5.4.so.5.4`, `libQt6Pas.so.6` | ✅ |
 | Optional | `imagemagick` (`magick`), `xvfb` (`Xvfb`) | ✅ |
 | Optional missing | `xdotool` (headless GUI tests), `lazarus-qt6` (precompiled Qt6 LCL units; base `lazarus` compiles them on demand) | ⬜ |
 
@@ -20,11 +20,11 @@ Notes:
 - Third-party packages (InternetTools, DCPCrypt, RichMemo, MultiLog, VirtualTreeView, MetaDarkStyle, Lazarus_CustomControls, Synapse) are fetched pinned by `scripts/build-deps.sh` into `3rd/` (T006).
 - `sudo` requires a password in this environment: install the two optional packages manually with `sudo pacman -S --needed xdotool lazarus-qt6` when needed.
 - Re-run 2026-10-08 (T055): `check-deps.sh` → **23 ok, 0 missing, exit 0** (`xdotool`/`lazarus-qt6` still absent as optional).
-- **Dependency gap found (T055)**: the binary links `liblua5.4.so.5.4` (Arch package `lua54`), not the `lua` (5.5) package listed in the table/PKGBUILD — a system with only `lua` installed would fail to start. Install `lua54` (PKGBUILD `depends` and `scripts/check-deps.sh` now list `lua54`).
+- **Dependency gap found (T055), since fixed**: the binary links `liblua5.4.so.5.4` (Arch package `lua54`), not `lua` (5.5). PKGBUILD `depends` and `scripts/check-deps.sh` list `lua54`, and check-deps verifies the exact sonames `liblua5.4.so.5.4`/`libQt6Pas.so.6`.
 
 ## Upstream dependency issues (Linux build) — task T016
 
-All 11 external packages compile on Linux/Qt6 after the patches below (applied automatically and idempotently by `scripts/build-deps.sh`):
+All 11 external packages compiled on Linux/Qt6 (FPC 3.2.2) after the patches below (applied automatically and idempotently by `scripts/build-deps.sh`; each patch is verified after applying and the script exits naming the patch if upstream layout changed). **Exception since 2026-12-25:** on FPC 3.2.4, `internettools.lpk` fails with 2 errors in `data/bbutils.pas` — that is the current CI failure, pending an `UP4` patch once the full error is surfaced (build-deps now prints `Error:`/`Fatal:` lines instead of swallowing them):
 
 | # | Package | Issue | Fix in build-deps.sh |
 |---|---|---|---|
@@ -100,8 +100,10 @@ fmd                  # /usr/bin/fmd launcher, or start "FMD2" from the applicati
   read-only data (`images/`, `languages/`, `lua/` module templates,
   `changelog.txt`, `readme.rtf`) under `/usr/share/fmd2/`, licenses under
   `/usr/share/licenses/fmd2/`.
-- `source=()` builds from the working tree; a release PKGBUILD pins a source
-  tarball in `source=()`/`sha256sums=()`. Third-party Lazarus packages are
+- `source=()` builds from the working tree — **in-tree limitation**: this is
+  not an AUR-ready PKGBUILD (no pinned source tarball in
+  `source=()`/`sha256sums=()` yet), and building pollutes the checkout
+  (`3rd/`, `bin/`, `.ppu` files). Third-party Lazarus packages are
   commit-sha pinned inside `scripts/build-deps.sh` (T006/T016).
 - Update: rebuild+`pacman -U`, or `pacman -Syu` once published (no in-app
   updater on Linux, FR-023). Uninstall: `sudo pacman -R fmd2` removes all
@@ -180,11 +182,11 @@ Legend: ✅ executed & passed · ❌ executed & failed · ⬜ not yet run.
 | Clipboard (copy/paste into search & settings fields, copy URL) | ⬜ not run — manual | ⬜ not run — manual | Ctrl+C/Ctrl+V inside the app + from an external app |
 | Notifications (completion/failure popups, `TPopupNotifier`) | ⬜ not run — manual | ⬜ not run — manual | finish or fail a download, check DE notification center |
 | Window management (minimize/maximize/raise/focus, WM independence) | ⬜ not run — manual | ⬜ not run — manual | incl. focus/raise when a second launch signals `BringToFront` |
-| Drag & drop URL/file into the window | ⬜ not run — manual | ⬜ not run — manual | code path verified statically (LCL `AllowDropFiles`/`OnDropFiles`, T044) |
+| Drag & drop URL/file into the window | ⬜ not run — manual | ⬜ not run — manual | code path verified statically (LCL `AllowDropFiles`/`OnDropFiles`, T044). **Browser link-drag specifically unverified and likely broken on Qt6**: LCL converts dropped URLs via `toLocalFile()`, which yields empty strings for `https://` links — needs a real interactive test; fix would be custom Qt drop-event handling |
 | Single instance: second launch exits and first keeps running | ✅ (offscreen, DE-neutral) | ✅ (offscreen, DE-neutral) | `tests/e2e/desktop_behavior`: 2nd process exits rc=0 ≤10 s, exactly 1 process remains; independently reproduced by a separate sandbox run (4/4 checks) |
 | Second launch *focuses* the first window | ⬜ not run — manual | ⬜ not run — manual | needs a live WM (`BringToFront` IPC is sent; raise not observable headless) |
 | Clean shutdown, zero orphans (SC-010) | ✅ (offscreen, DE-neutral) | ✅ (offscreen, DE-neutral) | `tests/e2e/desktop_behavior` + `queue_controls`: SIGTERM → 0 `fmd` processes, relaunch OK |
-| Desktop entry present/valid (`fmd2.desktop`, icons, `Exec=fmd %U`) | ✅ (static) | ✅ (static) | `tests/e2e/desktop_entry` 9/9 PASS (`desktop-file-validate`); icons 48/64/128/256 present in tree + package |
+| Desktop entry present/valid (`fmd2.desktop`, icons, `Exec=fmd %U`) | ✅ (static) | ✅ (static) | `tests/e2e/desktop_entry` 9/9 PASS (`desktop-file-validate`); icons 48/64/128/256 present in tree + package. `Exec=fmd` (no `%U`: the app has no URL-opening CLI arg) |
 | Launch from application menu | ⬜ not run — manual (needs `pacman -U`, sudo) | ⬜ not run — manual | install package, launch "FMD2" from menu, no terminal/env fiddling |
 | No X11-only requirement on Wayland | partial ✅ | partial ✅ | runs with `QT_QPA_PLATFORM=offscreen` and no `DISPLAY`; Qt platform plugins `libqwayland.so`/`libqxcb.so`/`libqoffscreen.so` present; binary links `libX11`/`libxcb` only transitively via Qt6Gui. Real-session launch still ⬜ |
 | Uninstall removes package files only (SC-011) | ⬜ not run — manual (sudo) | ⬜ not run — manual | static evidence: package file list is entirely under `/usr` (`bsdtar -tf fmd2-*.pkg.tar.zst`); `sudo pacman -R fmd2` not runnable here (no sudo) |
@@ -203,7 +205,7 @@ Notes:
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `check-deps.sh` reports missing packages | toolchain/deps not installed | `sudo pacman -S --needed fpc lazarus qt6pas openssl sqlite pcre2 libwebp brotli zstd lua54 lua duktape 7zip git`; optional: `imagemagick xvfb xdotool lazarus-qt6` |
+| `check-deps.sh` reports missing packages | toolchain/deps not installed | `sudo pacman -S --needed fpc lazarus qt6pas openssl sqlite pcre2 libwebp brotli zstd lua54 duktape 7zip git`; optional: `imagemagick xvfb xdotool lazarus-qt6` |
 | `lazbuild` fails on 3rd-party packages ("unit not found", `FakeActiveX`, `vtgraphicsi.inc`) | upstream packages have no `qt6` unit dirs | run `./scripts/build-deps.sh` — it fetches pinned commits and applies patches UP1–UP3 (see *Upstream dependency issues*) |
 | FPC internal error 232 at startup unit | `cthreads` not first unit under `{$IFDEF UNIX}` | already fixed in `md.lpr`; do not reorder units |
 | FPC internal error in `uFavoritesManager.pas` / `SQLiteData.pas` | `inline` decl lost across units on FPC 3.2.2 | already fixed (Build notes, T023) |
@@ -247,7 +249,7 @@ Legend as in quickstart: ✅ executed & passed · ❌ executed & failed · ⬜ n
 | 6 | Desktop integration | ✅ / ⬜ | `makepkg -f --skipinteg` **exit 0, no sudo** → `fmd2-2.0.34.5-1-x86_64.pkg.tar.zst`; file list enumerated (binary+`fmd.dbg`, `/usr/bin/fmd`, desktop entry, 4 icons, `/usr/share/fmd2/{images,languages,lua,changelog,readme.rtf}`, licenses — **nothing outside `/usr`**). `tests/e2e/desktop_entry` **9/9 PASS** (+1 cosmetic `Categories` hint). `tests/e2e/desktop_behavior` **14 PASS** (single-instance, clean shutdown, relaunch). ⬜: `pacman -U`/`pacman -R` (sudo unavailable), menu launch, `fmd2-launch-test.sh` (does not exist), interactive matrix rows (T047 above) |
 | 7 | Filesystem edge cases | ⬜ | `tests/e2e/unicode-paths` does not exist (owner task open) |
 | 8 | Shutdown & idle | ✅ / ⬜ | zero orphaned processes after SIGTERM in **every** run (10 shutdowns across `first_launch`/`queue_controls`/`desktop_behavior`/T043 fixture/independent repro); ⬜ close-mid-download (no mock downloads yet) and ⬜ 1-hour idle (T054) |
-| 9 | Localization | ⬜ | inventory only: **11** `languages/fmd.*.po`, same file set as baseline `upstream-2.0.34.5` (name-level check via `git ls-tree`; contents are being extended with Linux-specific strings by T052 as this report was written) — quickstart/spec say **12** languages, discrepancy unresolved (T052). Switching all languages in the GUI needs a display → not run |
+| 9 | Localization | ⬜ | inventory only: **11** `languages/fmd.*.po`, same file set as the baseline commit `d0f4794` (pristine upstream snapshot — there is no `upstream-2.0.34.5` tag; name-level check via `git ls-tree`; contents are being extended with Linux-specific strings by T052 as this report was written) — quickstart/spec say **12** languages, discrepancy unresolved (T052). Switching all languages in the GUI needs a display → not run |
 | 10 | Test reporting | ⬜ | `./tests/run-tests.sh all --report` does not exist (T050). This section is the interim passed/failed/**not-run** report; nothing unexecuted is claimed as passed (SC-012) |
 
 \* §2: failed exactly as written, passed with the documented offscreen
@@ -330,7 +332,9 @@ was actually verified here. Upstream feature set = FMD2 2.0.34.5 (assessment
 - **Desktop matrix is incomplete**: interactive rows (file dialogs, clipboard, notifications, window management, DnD, focus-on-second-launch, menu launch, uninstall) are ⬜ — this environment has no user session and no working synthetic input (T047 checklist above, SC-009 not yet claimed).
 - **Automated coverage gaps**: mock HTTP search/download tests (T028–T031), persistence restart loop (T041), unicode-path suite (SC-007), test runner/report (T050) do not exist yet → quickstart §3/§5/§7/§10 ⬜.
 - **Real Windows export not validated** — fixture-based only (T043 pending list).
-- **PKGBUILD dependency gap**: `depends=('lua')` but the binary links `liblua5.4` → install `lua54` until the PKGBUILD is corrected (troubleshooting above).
+- **FPC 3.2.4 build break**: pinned InternetTools does not compile on current Arch FPC (see Status). Validated toolchain is FPC 3.2.2 / Lazarus 4.8.
+- **Browser link-drag unverified on Qt6** (see desktop matrix): pure link drags from a browser may arrive as empty strings and be silently dropped. File drops/paste are unaffected as far as known; needs an interactive desktop test.
+- **Arch-style sonames**: the binary links unversioned `libduktape.so`/`libpcre2-8.so`; distros shipping only versioned sonames need the `-dev`/`-devel` symlinks or a rebuild.
 - **Single-instance IPC is machine-global** (`/tmp/_FreeMangaDownloaderInstance_`), not scoped per config dir — parallel sandboxed runs interfere.
 - **Spec discrepancy**: "12 languages" vs 11 shipped `.po` files (matches upstream) — needs resolution before SC-014 can be claimed.
 - **Idle-resource verification** (1-hour, SC-013) and close-mid-download orphan check are owned by T054 — not run here.

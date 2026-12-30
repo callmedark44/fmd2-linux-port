@@ -32,9 +32,17 @@ full license texts in [licenses/](licenses/).
 
 ## Requirements
 
-- Arch Linux (or any distro with FPC ≥ 3.2.2, Lazarus ≥ 4.8 and the Qt6
-  bindings `qt6pas`)
+- Arch Linux (the port is developed and packaged for Arch; see the soname
+  note below). Toolchain: Lazarus ≥ 4.8 with the Qt6 bindings `qt6pas`, and
+  FPC 3.2.2 — the version the port was validated on. **Known issue:** FPC
+  3.2.4 (current Arch) currently breaks compilation of the pinned
+  InternetTools package (`bbutils.pas`), so CI is red until that is patched;
+  see [docs/LINUX_PORT.md](docs/LINUX_PORT.md).
 - Libraries: sqlite, openssl, pcre2, libwebp, brotli, zstd, lua54, duktape, 7zip
+- Soname note: the binary links unversioned library names
+  (`libduktape.so`, `libpcre2-8.so`) as shipped by Arch. On distros that
+  only provide versioned sonames (Debian/Fedora runtime packages) it will
+  not start without the corresponding `-dev`/`-devel` symlinks or a rebuild.
 
 On Arch:
 
@@ -59,12 +67,18 @@ makepkg -si
 fmd
 ```
 
+Note: the PKGBUILD builds **from the working tree** (`source=()` — it is not
+an AUR-ready package and there is no pinned source tarball yet). Building
+pollutes the checkout with `3rd/`, `bin/` and other build output.
+
 ## Continuous integration
 
 Every push and pull request runs [.github/workflows/build.yml](.github/workflows/build.yml)
 on an Arch Linux container: it builds the pinned third-party packages,
-compiles `fmd`, produces the Arch package, and uploads both as workflow
-artifacts.
+compiles `fmd`, runs a headless Linux startup smoke test (`ldd` must
+resolve, the binary must stay up under offscreen Qt and create its
+settings), produces the Arch package and a release tarball (binary + data
+dirs + licenses), and uploads both as workflow artifacts.
 
 ## What changed for Linux
 
@@ -75,3 +89,13 @@ artifacts.
 - Arch packaging, `.desktop` entry and icons
 
 Port details live in [docs/LINUX_PORT.md](docs/LINUX_PORT.md).
+
+## Known limitations
+
+- **Browser link-drag is unverified on Qt6**: dragging a link (not a file)
+  from a browser onto the main window/drop target has never been tested
+  interactively, and LCL's Qt drop handling may hand the app empty strings
+  for non-local URLs. File drops and paste-URL are the reliable paths until
+  this is tested on a real desktop.
+- No in-app updater on Linux — update via pacman / rebuild.
+- FPC 3.2.4 build break (above) until the InternetTools patch lands.

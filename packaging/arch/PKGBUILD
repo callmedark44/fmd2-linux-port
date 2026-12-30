@@ -4,13 +4,13 @@
 # scripts/build-deps.sh — commit-sha pinned, see tasks T006/T016, research R5).
 pkgname=fmd2
 pkgver=2.0.35.0
-pkgrel=1
+pkgrel=2
 pkgdesc="Free Manga Downloader 2 - manage and download manga from various websites"
 arch=('x86_64')
-url="https://github.com/dazedcat19/FMD2"
+url="https://github.com/callmedark44/fmd2-linux-port"
 license=('GPL-2.0-only')
-depends=('qt6pas' 'sqlite' 'openssl' 'pcre2' 'libwebp' 'brotli' 'zstd' 'lua54' 'duktape' '7zip' 'hicolor-icon-theme')
-makedepends=('fpc' 'lazarus' 'git')
+depends=('qt6pas' 'sqlite' 'openssl' 'pcre2' 'libwebp' 'brotli' 'zstd' 'lua54' 'duktape' '7zip' 'hicolor-icon-theme' 'xdg-utils')
+makedepends=('fpc' 'lazarus' 'git' 'curl' 'python3' 'base-devel')
 optdepends=('imagemagick: image conversion and thumbnailling')
 source=()
 sha256sums=()
