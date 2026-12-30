@@ -1,6 +1,6 @@
 # FMD2 Linux Port — Build, Install, Troubleshooting & Limitations
 
-**Status**: synced to upstream master `48555a0` (2.0.35.0+7) on 2026-12-30. Headless validation was done 2026-10-08 on FPC 3.2.2; interactive desktop rows still marked ⬜ where not run. **CI is currently red**: Arch moved to FPC 3.2.4, which breaks compilation of the pinned InternetTools package (`data/bbutils.pas`, 2 errors; InternetTools is already at its upstream HEAD, so the fix is a local patch in `scripts/build-deps.sh`, not a pin bump). Not actively maintained — see README.
+**Status**: synced to upstream master `48555a0` (2.0.35.0+7) on 2026-12-30. Headless validation was done 2026-10-08 on FPC 3.2.2; interactive desktop rows still marked ⬜ where not run. CI is green on Arch (FPC 3.2.4) and Debian trixie (FPC 3.2.2), including AppImage/.deb packaging and startup smoke tests; releases are published from tags.
 
 ## Requirements
 
@@ -24,7 +24,7 @@ Notes:
 
 ## Upstream dependency issues (Linux build) — task T016
 
-All 11 external packages compiled on Linux/Qt6 (FPC 3.2.2) after the patches below (applied automatically and idempotently by `scripts/build-deps.sh`; each patch is verified after applying and the script exits naming the patch if upstream layout changed). **Exception since 2026-12-25:** on FPC 3.2.4, `internettools.lpk` fails with 2 errors in `data/bbutils.pas` — that is the current CI failure, pending an `UP4` patch once the full error is surfaced (build-deps now prints `Error:`/`Fatal:` lines instead of swallowing them):
+All 11 external packages compile on Linux/Qt6 after the patches below (applied automatically and idempotently by `scripts/build-deps.sh`; each patch is verified after applying and the script exits naming the patch if upstream layout changed; build-deps prints `Error:`/`Fatal:` lines on failure):
 
 | # | Package | Issue | Fix in build-deps.sh |
 |---|---|---|---|
@@ -33,6 +33,7 @@ All 11 external packages compiled on Linux/Qt6 (FPC 3.2.2) after the patches bel
 | UP1c | `virtualtreeview_package` | `include/intf/qt/vtgraphicsi.inc` uses dead unit `qt4` | retarget `uses` to `qt6, qtobjects` |
 | UP2 | `internettools` | synapse (`httpsend`) used but not declared as package dependency | add `laz_synapse` to RequiredPkgs |
 | UP3 | `virtualtreeview_package` | 3 unqualified 3-arg `Move(FPositionToIndex…)` calls resolve to 2-arg `Classes.Move` under FPC 3.2.2 on Linux | qualify `System.Move` |
+| UP4 | `internettools` | `bbutils.pas` inherits from `TStringHelper`, removed in FPC 3.2.4 (3.2.2 has only that name; 3.2.4 only `TAnsiStringHelper`) | version-conditional helper name (`FPC_FULLVERSION`) |
 
 Additionally: `laz_synapse` is generated over FMD's **vendored** `baseunits/synapse` (external forks such as `hakansimsek/synapse4lazarus` fail: `synsock.inet_addr` missing); Windows-only synapse units (`Crypt32`, `ssl_openssl_capi`, `ssl_sbb*`, `ssl_cryptlib`, `ssl_libssh2`, `ssl_streamsec`) are excluded from the generated package (audit §6.3, not referenced by FMD).
 
@@ -105,8 +106,10 @@ fmd                  # /usr/bin/fmd launcher, or start "FMD2" from the applicati
   `source=()`/`sha256sums=()` yet), and building pollutes the checkout
   (`3rd/`, `bin/`, `.ppu` files). Third-party Lazarus packages are
   commit-sha pinned inside `scripts/build-deps.sh` (T006/T016).
-- Update: rebuild+`pacman -U`, or `pacman -Syu` once published (no in-app
-  updater on Linux, FR-023). Uninstall: `sudo pacman -R fmd2` removes all
+- Update: the in-app updater checks this repo's `latest_version.json`,
+  downloads the release AppImage and (when running as an AppImage)
+  replaces itself and restarts; package installs get the AppImage saved
+  to `~/Downloads`. Uninstall: `sudo pacman -R fmd2` removes all
   package files (binary, launcher, desktop entry, icons, `/usr/share/fmd2`,
   licenses); user data under `~/.config/fmd2`, `~/.local/share/fmd2`,
   `~/.cache/fmd2` is **never** touched by the package (SC-011).
@@ -230,8 +233,10 @@ Notes:
 | `desktop-file-validate` hint about `Categories` | `Network;Utility;` lists two main categories (menu may show it twice) | cosmetic only; test passes — pick one main category if it bothers you |
 | No GUI automation possible (xdotool/XTEST) | headless environment, no synthetic input | interactive rows of the desktop matrix stay ⬜ — run them manually in a real session |
 
-**Update path**: there is no in-app updater on Linux — `sudo pacman -Syu`
-(rebuild+`pacman -U` for local builds) is the update mechanism (FR-023).
+**Update path**: the in-app updater checks this repo's
+`latest_version.json` (`x86_64-linux`), downloads the release AppImage,
+replaces the running AppImage in place (package installs get it in
+`~/Downloads`), relaunches and closes the old instance.
 
 ## Quickstart validation report (T055, 2026-10-08) — FR-011, FR-021
 
@@ -313,7 +318,7 @@ was actually verified here. Upstream feature set = FMD2 2.0.34.5 (assessment
 
 | Windows feature | Linux equivalent / reason |
 |---|---|
-| In-app self-updater (`updater.exe`, `updaterslim/`) | package manager only: `sudo pacman -Syu` (or rebuild + `pacman -U`) — FR-023 |
+| In-app self-updater (`updater.exe`, `updaterslim/`) | native: checks this repo's releases, downloads the AppImage, self-replaces when running as an AppImage |
 | `--dorestart-pid` restart helper | normal re-launch; argument not accepted (contract) |
 | Keep-awake during downloads (`SetThreadExecutionState`, `frmMain.pas:2198`) | none built in — Windows-only block; use `systemd-inhibit` if needed |
 | OLE/COM clipboard & drag APIs, `WinAPI.pas` shim | LCL equivalents (`AllowDropFiles`, LCL clipboard); unit excluded from build |
@@ -325,16 +330,15 @@ was actually verified here. Upstream feature set = FMD2 2.0.34.5 (assessment
 
 ## Known limitations — tasks T053/T055 (FR-011, FR-021)
 
-- **No in-app updater** — updates via pacman only (FR-023, by design).
+- **In-app updater** — checks this repo's releases and self-updates via the AppImage (package installs receive it in `~/Downloads`).
 - **MangaPlus source unusable** until a Linux `pb.so` is packaged (see table above); every other Lua module initialized normally in observed runs.
 - **No sleep-inhibition while downloading** (Windows-only API) — system may idle-sleep; `systemd-inhibit` is the manual workaround.
 - **Dark mode**: MetaDarkStyle not used on Linux; app follows the desktop theme.
 - **Desktop matrix is incomplete**: interactive rows (file dialogs, clipboard, notifications, window management, DnD, focus-on-second-launch, menu launch, uninstall) are ⬜ — this environment has no user session and no working synthetic input (T047 checklist above, SC-009 not yet claimed).
 - **Automated coverage gaps**: mock HTTP search/download tests (T028–T031), persistence restart loop (T041), unicode-path suite (SC-007), test runner/report (T050) do not exist yet → quickstart §3/§5/§7/§10 ⬜.
 - **Real Windows export not validated** — fixture-based only (T043 pending list).
-- **FPC 3.2.4 build break**: pinned InternetTools does not compile on current Arch FPC (see Status). Validated toolchain is FPC 3.2.2 / Lazarus 4.8.
 - **Browser link-drag unverified on Qt6** (see desktop matrix): pure link drags from a browser may arrive as empty strings and be silently dropped. File drops/paste are unaffected as far as known; needs an interactive desktop test.
-- **Arch-style sonames**: the binary links unversioned `libduktape.so`/`libpcre2-8.so`; distros shipping only versioned sonames need the `-dev`/`-devel` symlinks or a rebuild.
+- **Sonames**: the binary links versioned sonames; the AppImage bundles its libraries and the .deb is built on Debian trixie.
 - **Single-instance IPC is machine-global** (`/tmp/_FreeMangaDownloaderInstance_`), not scoped per config dir — parallel sandboxed runs interfere.
 - **Spec discrepancy**: "12 languages" vs 11 shipped `.po` files (matches upstream) — needs resolution before SC-014 can be claimed.
 - **Idle-resource verification** (1-hour, SC-013) and close-mid-download orphan check are owned by T054 — not run here.

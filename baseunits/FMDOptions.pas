@@ -33,7 +33,7 @@ const
   OLD_UPDATER_EXE = 'old_' + UPDATER_EXE;
   ZIP_EXE = '7za.exe';
   {$ELSE}
-  // FR-023: no self-updater on Linux (updates via package manager)
+  // Linux self-update downloads the release AppImage (SelfUpdater.pas)
   UPDATER_EXE = '';
   OLD_UPDATER_EXE = '';
   // T020: system 7z from PATH (see ResolveZipExe)
@@ -102,7 +102,12 @@ var
   // does not leave these empty (ReadConfigFile overrides when the file exists)
   DEFAULT_SELECTED_WEBSITES: String = '0d3653a8d9b747a381374f32e0a1641e,8e7bd7b38aa041aa9bc1bddeec33b6f4,de4684706931463da794bb45377f4c3e,e9f4e7fe53bc4ff6921db6d67c9b9fb2';
   DB_URL: String = 'https://raw.githubusercontent.com/dazedcat19/FMD2-DB/master/7z/<website>.7z';
+{$IFDEF UNIX}
+  // Linux builds update from the port's own releases, not upstream Windows builds
+  UPDATE_URL: String = 'https://raw.githubusercontent.com/callmedark44/fmd2-linux-port/main/latest_version.json';
+{$ELSE}
   UPDATE_URL: String = 'https://raw.githubusercontent.com/dazedcat19/FMD2/master/latest_version.json';
+{$ENDIF}
   UPDATE_PACKAGE_NAME: String = 'updatepackage.7z';
 
   currentWebsite: Pointer;

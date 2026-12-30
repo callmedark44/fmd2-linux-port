@@ -34,15 +34,12 @@ full license texts in [licenses/](licenses/).
 
 - Arch Linux (the port is developed and packaged for Arch; see the soname
   note below). Toolchain: Lazarus ≥ 4.8 with the Qt6 bindings `qt6pas`, and
-  FPC 3.2.2 — the version the port was validated on. **Known issue:** FPC
-  3.2.4 (current Arch) currently breaks compilation of the pinned
-  InternetTools package (`bbutils.pas`), so CI is red until that is patched;
-  see [docs/LINUX_PORT.md](docs/LINUX_PORT.md).
+  FPC 3.2.2 or 3.2.4 — both are built and smoke-tested in CI (Debian
+  trixie and Arch jobs); see [docs/LINUX_PORT.md](docs/LINUX_PORT.md).
 - Libraries: sqlite, openssl, pcre2, libwebp, brotli, zstd, lua54, duktape, 7zip
-- Soname note: the binary links unversioned library names
-  (`libduktape.so`, `libpcre2-8.so`) as shipped by Arch. On distros that
-  only provide versioned sonames (Debian/Fedora runtime packages) it will
-  not start without the corresponding `-dev`/`-devel` symlinks or a rebuild.
+- Soname note: the binary links versioned sonames (`libduktape.so.207`,
+  `libpcre2-8.so.0`, `liblua5.4.so.5.4`). The AppImage bundles its
+  libraries; the .deb is built on Debian trixie for Debian/Ubuntu.
 
 On Arch:
 
@@ -97,5 +94,6 @@ Port details live in [docs/LINUX_PORT.md](docs/LINUX_PORT.md).
   interactively, and LCL's Qt drop handling may hand the app empty strings
   for non-local URLs. File drops and paste-URL are the reliable paths until
   this is tested on a real desktop.
-- No in-app updater on Linux — update via pacman / rebuild.
-- FPC 3.2.4 build break (above) until the InternetTools patch lands.
+- The in-app updater checks this repo's releases and downloads the new
+  AppImage; running as an AppImage it replaces itself and restarts,
+  otherwise the AppImage is saved to `~/Downloads` and launched.

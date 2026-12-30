@@ -25,6 +25,7 @@
       <UseVersionInfo Value="True"/>
       <MajorVersionNr Value="2"/>
       <RevisionNr Value="35"/>
+      <BuildNr Value="2"/>
       <Attributes pvaPrivateBuild="True"/>
       <StringTable Comments="https://github.com/dazedcat19/FMD2" FileDescription="Free Manga Downloader" LegalCopyright="©2015-2026" OriginalFilename="fmd.exe" ProductName="Free Manga Downloader" ProductVersion="$BuildMode()"/>
     </VersionInfo>

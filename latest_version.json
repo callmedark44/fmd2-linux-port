@@ -1,14 +1,18 @@
 {
-  "_comment": "automatically build with make_release_win.bat",
+  "_comment": "Linux entry maintained by the fmd2-linux-port repo; win entries from upstream",
   "i386-win32": {
     "version": "2.0.35.0",
     "download_url": "https://github.com/dazedcat19/FMD2/releases/download/2.0.35.0/fmd_2.0.35.0_i386-win32.7z",
     "changelog_url": "https://raw.githubusercontent.com/dazedcat19/FMD2/master/changelog.txt"
-  }
-  ,
+  },
   "x86_64-win64": {
     "version": "2.0.35.0",
     "download_url": "https://github.com/dazedcat19/FMD2/releases/download/2.0.35.0/fmd_2.0.35.0_x86_64-win64.7z",
     "changelog_url": "https://raw.githubusercontent.com/dazedcat19/FMD2/master/changelog.txt"
+  },
+  "x86_64-linux": {
+    "version": "2.0.35.2",
+    "download_url": "https://github.com/callmedark44/fmd2-linux-port/releases/download/v2.0.35.0-2/FMD2-2.0.35.0-x86_64.AppImage",
+    "changelog_url": "https://raw.githubusercontent.com/callmedark44/fmd2-linux-port/main/changelog.txt"
   }
 }

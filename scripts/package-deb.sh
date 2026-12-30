@@ -9,7 +9,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-VERSION="${VERSION:-$(sed -n 's/^pkgver=//p' packaging/arch/PKGBUILD)-1}"
+VERSION="${VERSION:-$(sed -n 's/^pkgver=//p' packaging/arch/PKGBUILD)-2}"
 BIN="bin/x86_64-linux/fmd"
 [ -x "$BIN" ] || { echo "binary not found: $BIN (build first)"; exit 1; }
 command -v dpkg-deb >/dev/null || { echo "dpkg-deb not found (run on Debian)"; exit 1; }

@@ -23,6 +23,10 @@ type
     procedure SyncShowFailed;
     procedure SyncFinishRestart;
     procedure ProceedUpdate;
+{$IFDEF UNIX}
+    procedure LinuxExecute;
+    procedure LinuxProceedUpdate;
+{$ENDIF}
     procedure Execute; override;
   public
     UpdateURL: String;
@@ -46,7 +50,7 @@ resourcestring
 
 implementation
 
-uses FMDVars, frmMain, frmCustomMessageDlg;
+uses FMDVars, frmMain, frmCustomMessageDlg{$IFDEF UNIX}, BaseUnix, FileUtil{$ENDIF};
 
 { TSelfUpdaterThread }
 
@@ -82,6 +86,10 @@ end;
 
 procedure TSelfUpdaterThread.ProceedUpdate;
 begin
+{$IFDEF UNIX}
+  LinuxProceedUpdate;
+  Exit;
+{$ENDIF}
   if not DownloadSuccess then Exit;
   if FileExists(OLD_CURRENT_UPDATER_EXE) then
     DeleteFile(OLD_CURRENT_UPDATER_EXE);
@@ -110,10 +118,135 @@ begin
     FFailedMessage := Format(RS_MissingFile, [OLD_CURRENT_UPDATER_EXE]);
 end;
 
+
+{$IFDEF UNIX}
+{ Linux self-update: the update package is the release AppImage from the
+  port repo (latest_version.json -> x86_64-linux). Download it to the XDG
+  cache, verify it looks like an ELF/AppImage, then either replace the
+  running AppImage in place ($APPIMAGE) or save it to ~/Downloads for
+  package installs, launch it, and close this instance. }
+procedure TSelfUpdaterThread.LinuxExecute;
+var
+  Dir, Name: String;
+  Magic: array[0..3] of Byte;
+begin
+  DownloadSuccess := False;
+  if UpdateURL = '' then
+    Exit;
+  try
+    UpdateStatusText(Format(RS_Downloading, [UpdateURL]));
+    if HTTP.GET(UpdateURL) and (HTTP.ResultCode < 300) then
+    begin
+      if HTTP.Document.Size < 1024 * 1024 then
+      begin
+        FFailedMessage := Format(RS_FailedDownload,
+          [NewVersionString, HTTP.ResultCode, 'suspiciously small download']);
+        Exit;
+      end;
+      HTTP.Document.Position := 0;
+      HTTP.Document.ReadBuffer(Magic, 4);
+      if not ((Magic[0] = $7F) and (Magic[1] = Ord('E')) and
+              (Magic[2] = Ord('L')) and (Magic[3] = Ord('F'))) then
+      begin
+        FFailedMessage := Format(RS_FailedDownload,
+          [NewVersionString, HTTP.ResultCode, 'not an AppImage (bad magic)']);
+        Exit;
+      end;
+      Name := ExtractFileName(UpdateURL);
+      if Pos('?', Name) > 0 then
+        Name := Copy(Name, 1, Pos('?', Name) - 1);
+      if Name = '' then
+        Name := 'FMD2-update.AppImage';
+      Dir := XDGCacheRoot + 'update' + PathDelim;
+      ForceDirectories(Dir);
+      Filename := Dir + Name;
+      if FileExists(Filename) then
+        DeleteFile(Filename);
+      HTTP.Document.SaveToFile(Filename);
+      fpChmod(PChar(Filename), &755);
+      DownloadSuccess := FileExists(Filename);
+      if not DownloadSuccess then
+        FFailedMessage := Format(RS_FailedToSave, [Filename]);
+    end
+    else
+      FFailedMessage := Format(RS_FailedDownload, [NewVersionString,
+        HTTP.ResultCode, HTTP.ResultString]);
+  except
+    on E: Exception do
+      FFailedMessage := E.Message;
+  end;
+end;
+
+procedure TSelfUpdaterThread.LinuxProceedUpdate;
+var
+  AppImagePath, Target, Backup: String;
+
+  function MoveFile(const Src, Dst: String): Boolean;
+  begin
+    Result := RenameFile(Src, Dst);
+    if not Result then
+      Result := CopyFile(Src, Dst, [cffOverwriteFile]) and DeleteFile(Src);
+  end;
+
+begin
+  if not DownloadSuccess then Exit;
+  AppImagePath := GetEnvironmentVariable('APPIMAGE');
+  if (AppImagePath <> '') and FileExists(AppImagePath) then
+  begin
+    // running as an AppImage: replace it in place, keep one backup
+    Backup := AppImagePath + '.old';
+    if FileExists(Backup) then
+      DeleteFile(Backup);
+    if not RenameFile(AppImagePath, Backup) then
+    begin
+      FFailedMessage := Format(RS_FailedToSave, [AppImagePath]);
+      SyncShowFailed;
+      Exit;
+    end;
+    if not MoveFile(Filename, AppImagePath) then
+    begin
+      RenameFile(Backup, AppImagePath); // roll back
+      FFailedMessage := Format(RS_FailedToSave, [AppImagePath]);
+      SyncShowFailed;
+      Exit;
+    end;
+    Target := AppImagePath;
+  end
+  else
+  begin
+    // package install (/usr): cannot replace in place; put the new
+    // AppImage in ~/Downloads and launch that
+    Target := IncludeTrailingPathDelimiter(GetEnvironmentVariable('HOME')) +
+      'Downloads' + PathDelim + ExtractFileName(Filename);
+    ForceDirectories(ExtractFilePath(Target));
+    if not MoveFile(Filename, Target) then
+    begin
+      FFailedMessage := Format(RS_FailedToSave, [Target]);
+      SyncShowFailed;
+      Exit;
+    end;
+  end;
+  fpChmod(PChar(Target), &755);
+  with TProcess.Create(nil) do
+    try
+      InheritHandles := False;
+      Options := [poDetached];
+      Executable := Target;
+      Execute;
+    finally
+      Free;
+    end;
+  DoAfterFMD := DO_UPDATE;
+  FormMain.tmExitCommand.Interval := 32;
+  FormMain.tmExitCommand.Enabled := True;
+end;
+{$ENDIF}
+
 procedure TSelfUpdaterThread.Execute;
 begin
-{$IFNDEF WINDOWS}
-  Exit; // FR-023: no self-updater on Linux, updates via package manager
+{$IFDEF UNIX}
+  LinuxExecute;
+  Exit;
 {$ENDIF}
   DownloadSuccess := False;
   if UpdateURL = '' then
