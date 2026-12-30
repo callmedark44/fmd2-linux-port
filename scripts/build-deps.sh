@@ -177,16 +177,14 @@ EOF
 fi
 verify_patch UP2 '<PackageName Value="laz_synapse"/>' "$it_lpk"
 # UP4: FPC 3.2.4 dropped the TStringHelper alias from SysUtils (the AnsiString
-#      helper is TAnsiStringHelper); bbutils.pas:982 inherits from the old
-#      name and fails with 'Identifier not found "TStringHelper"'.
-#      TAnsiStringHelper exists in 3.2.2 too, so this is safe on both.
+#      helper is TAnsiStringHelper there); FPC 3.2.2 has only TStringHelper.
+#      bbutils.pas:982 inherits from the old name, so make it version-conditional.
 bb_pas="$THIRD/internettools/data/bbutils.pas"
-if grep -q 'Type Helper(TStringHelper) for AnsiString' "$bb_pas"; then
-  sed -i 's|Type Helper(TStringHelper) for AnsiString|Type Helper(TAnsiStringHelper) for AnsiString|' "$bb_pas"
-  echo "patch internettools bbutils.pas: TStringHelper -> TAnsiStringHelper (FPC 3.2.4)"
+if ! grep -q 'FPC_FULLVERSION >= 30204' "$bb_pas"; then
+  sed -i 's|Type Helper(TStringHelper) for AnsiString|Type Helper({$IF FPC_FULLVERSION >= 30204}TAnsiStringHelper{$ELSE}TStringHelper{$ENDIF}) for AnsiString|; s|Type Helper(TAnsiStringHelper) for AnsiString|Type Helper({$IF FPC_FULLVERSION >= 30204}TAnsiStringHelper{$ELSE}TStringHelper{$ENDIF}) for AnsiString|' "$bb_pas"
+  echo "patch internettools bbutils.pas: TStringHelper version-conditional (FPC 3.2.2 vs 3.2.4)"
 fi
-verify_patch UP4 'Type Helper(TAnsiStringHelper) for AnsiString' "$bb_pas"
-verify_patch_absent UP4 'Type Helper(TStringHelper)' "$bb_pas"
+verify_patch UP4 'FPC_FULLVERSION >= 30204' "$bb_pas"
 
 # --- duk_module_duktape (duktape extras, MIT): system libduktape.so does not
 #     export duk_module_duktape_init, but JS require() inside Duktape.ExecJS
