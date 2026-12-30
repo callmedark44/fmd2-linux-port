@@ -203,6 +203,19 @@ fetch_dm() { # fetch_dm <file> <sha256>
 }
 fetch_dm duk_module_duktape.c 5b433db34f6eafca77a412c8acc2e96486b38e8d7d25a0b54c9bd0951310274f
 fetch_dm duk_module_duktape.h 07c200655f5a0d75f1d4675abb16924125f0b3deb8b79d92b962545960ec4793
+# duk_module_duktape.c includes duktape.h; Arch ships it (duktape pkg) but
+# Debian trixie has no duktape dev package. Fetch the 2.7.0 release tarball
+# (sha256-pinned) and take the headers from it when the system lacks them.
+if [ ! -f /usr/include/duktape.h ] && [ ! -f "$DM/duktape.h" ]; then
+  curl -fsSL -o "$DM/duktape-2.7.0.tar.xz" https://duktape.org/duktape-2.7.0.tar.xz \
+    || { echo "fetch duktape tarball failed"; exit 1; }
+  echo "90f8d2fa8b5567c6899830ddef2c03f3c27960b11aca222fa17aa7ac613c2890  $DM/duktape-2.7.0.tar.xz" \
+    | sha256sum -c - || { echo "sha256 mismatch for duktape tarball"; exit 1; }
+  tar -xJf "$DM/duktape-2.7.0.tar.xz" -C "$DM" --strip-components=2 \
+    duktape-2.7.0/src/duktape.h duktape-2.7.0/src/duk_config.h
+  rm -f "$DM/duktape-2.7.0.tar.xz"
+  echo "fetch duktape.h/duk_config.h (no system duktape headers)"
+fi
 if [ ! -f "$DM/duk_module_duktape.o" ] || [ "$DM/duk_module_duktape.c" -nt "$DM/duk_module_duktape.o" ] || [ "$DM/duk_module_duktape.h" -nt "$DM/duk_module_duktape.o" ]; then
   cc -c -O2 -fPIC -I"$DM" -o "$DM/duk_module_duktape.o" "$DM/duk_module_duktape.c" \
     || { echo "compile duk_module_duktape.c failed"; exit 1; }
