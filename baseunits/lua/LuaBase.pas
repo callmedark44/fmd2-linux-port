@@ -11,21 +11,6 @@ procedure LuaBaseRegisterBasic(const L: Plua_State); inline;
 procedure LuaBaseRegisterCreateObject(const L: Plua_State); inline;
 procedure LuaBaseRegisterAll(const L: Plua_State);
 
-{ Native Lua modules (pb.so for MangaPlus) ship beside the binary, like
-  pb.dll does on Windows; Lua's default cpath does not include that dir. }
-procedure LuaAddExeDirToCPath(const L: Plua_State);
-var
-  Dir: String;
-begin
-  Dir := ExtractFilePath(ParamStr(0));
-  if Dir = '' then Exit;
-  lua_getglobal(L, 'package');
-  lua_getfield(L, -1, 'cpath');
-  lua_pushstring(L, PAnsiChar(Dir + '?.so;' + lua_tostring(L, -1)));
-  lua_setfield(L, -3, 'cpath');
-  lua_pop(L, 2);
-end;
-
 function LuaDoFile(const AFileName: String; const AFuncName: String = ''): Plua_State;
 function LuaNewBaseState: Plua_State;
 procedure LuaCallFunction(const L: Plua_State; const AFuncName: String);
@@ -110,6 +95,21 @@ begin
 
   luaBaseUnitRegister(L);
   luaSynaUtilRegister(L);
+end;
+
+{ Native Lua modules (pb.so for MangaPlus) ship beside the binary, like
+  pb.dll does on Windows; Lua's default cpath does not include that dir. }
+procedure LuaAddExeDirToCPath(const L: Plua_State);
+var
+  Dir: String;
+begin
+  Dir := ExtractFilePath(ParamStr(0));
+  if Dir = '' then Exit;
+  lua_getglobal(L, 'package');
+  lua_getfield(L, -1, 'cpath');
+  lua_pushstring(L, PAnsiChar(Dir + '?.so;' + lua_tostring(L, -1)));
+  lua_setfield(L, -3, 'cpath');
+  lua_pop(L, 2);
 end;
 
 function LuaDoFile(const AFileName: String; const AFuncName: String
