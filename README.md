@@ -19,9 +19,14 @@ Free Manga Downloader contributors:
 
 - Original project: [github.com/dazedcat19/FMD2](https://github.com/dazedcat19/FMD2)
 - This repository only contains the Linux port changes on top of FMD2 2.0.34.5.
+- Linux port modifications by callmedark44, 2026-10-08 (details in
+  [docs/LINUX_PORT.md](docs/LINUX_PORT.md) and the git history; the
+  pristine upstream snapshot is the `d0f4794` baseline commit).
+- Unofficial port: not affiliated with or endorsed by the original project.
 
-FMD2 is released under the **GPLv2** — see [license.txt](license.txt) and
-[licenses/THIRD-PARTY-LICENSE.txt](licenses/THIRD-PARTY-LICENSE.txt).
+FMD2 is released under the **GPLv2** — see [license.txt](license.txt),
+[licenses/THIRD-PARTY-LICENSE.txt](licenses/THIRD-PARTY-LICENSE.txt) and the
+full license texts in [licenses/](licenses/).
 
 ## Requirements
 

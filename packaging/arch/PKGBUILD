@@ -4,7 +4,7 @@
 # scripts/build-deps.sh — commit-sha pinned, see tasks T006/T016, research R5).
 pkgname=fmd2
 pkgver=2.0.34.5
-pkgrel=2
+pkgrel=3
 pkgdesc="Free Manga Downloader 2 - manage and download manga from various websites"
 arch=('x86_64')
 url="https://github.com/dazedcat19/FMD2"
@@ -46,7 +46,7 @@ package() {
   install -Dm644 changelog.txt "$pkgdir/usr/share/fmd2/changelog.txt"
   install -Dm644 readme.rtf "$pkgdir/usr/share/fmd2/readme.rtf"
 
-  # licenses
+  # licenses (GPLv2 + every third-party text, not just the summary)
   install -Dm644 license.txt "$pkgdir/usr/share/licenses/fmd2/license.txt"
-  install -Dm644 licenses/THIRD-PARTY-LICENSE.txt "$pkgdir/usr/share/licenses/fmd2/THIRD-PARTY-LICENSE.txt"
+  install -Dm644 licenses/* -t "$pkgdir/usr/share/licenses/fmd2/"
 }
