@@ -221,7 +221,7 @@ jobs:
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             build-essential git curl python3 ca-certificates file \
-            fpc lazarus lcl-qt6-4.0 lazarus-src-4.0 libqt6pas-dev \
+            fpc lazarus lazarus-src-4.0 lcl-units-4.0 libqt6pas-dev \
             libsqlite3-dev libssl-dev libpcre2-dev libwebp-dev \
             libbrotli-dev libzstd-dev liblua5.4-dev libduktape207 \
             7zip hicolor-icon-theme
